@@ -5,7 +5,7 @@ const DEMO_HTML = `<!doctype html>
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AcmeCloud — Pricing (boxcheck demo)</title>
+  <title>AcmeCloud Pricing (boxcheck demo)</title>
   <style>
     * { box-sizing: border-box; }
     body {
@@ -169,7 +169,7 @@ const DEMO_HTML = `<!doctype html>
     <button class="checkout-btn">Proceed to Checkout</button>
   </div>
 
-  <div class="cookie-banner">We use cookies to track analytics — Accept All</div>
+  <div class="cookie-banner">We use cookies to track analytics. Accept All</div>
 </body>
 </html>`;
 

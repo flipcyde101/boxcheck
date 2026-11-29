@@ -67,7 +67,7 @@ export function renderCollisionOverlayHtml(report: AuditReport): string {
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <title>boxcheck — Collision Report (${escHtml(report.url)})</title>
+  <title>boxcheck: Collision Report (${escHtml(report.url)})</title>
   <style>
     :root { color-scheme: dark; --bg:#0b0f14; --panel:#111822; --border:#233044; --text:#e6edf3; --muted:#8b949e; }
     * { box-sizing: border-box; }
