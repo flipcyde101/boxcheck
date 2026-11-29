@@ -96,7 +96,7 @@ export function startMcpStdioServer(opts: McpServerOptions): () => void {
         result: {
           protocolVersion: "2024-11-05",
           capabilities: { tools: {} },
-          serverInfo: { name: "boxcheck", version: "0.1.0" },
+          serverInfo: { name: "boxcheck", version: "0.1.1" },
         },
       });
       return;

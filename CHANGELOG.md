@@ -4,6 +4,8 @@ All notable changes to boxcheck are recorded here. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-11-30
+
 ### Changed
 - README adds the problem statement, recorded demo output and install options.
 - CLI help, the report title, the demo page and the package description no longer use em dashes. The demo still reports the same 7 defects.
@@ -24,5 +26,6 @@ First public release.
 - `boxcheck --demo`: audits a built-in page with deliberate mobile layout bugs.
 - No runtime dependencies (Node 24 WebSocket and built-ins only).
 
-[Unreleased]: https://github.com/flipcyde101/boxcheck/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/flipcyde101/boxcheck/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/flipcyde101/boxcheck/releases/tag/v0.1.1
 [0.1.0]: https://github.com/flipcyde101/boxcheck/releases/tag/v0.1.0
