@@ -1,7 +1,7 @@
 {
   "name": "boxcheck",
   "version": "0.1.0",
-  "description": "100% local, <500-token DOM geometry, CSS cascade & layout-collision oracle (CLI + MCP) for coding agents — raw CDP over Node 24 WebSocket, zero runtime dependencies.",
+  "description": "100% local, <500-token DOM geometry, CSS cascade & layout-collision oracle (CLI + MCP) for coding agents, over raw CDP over Node 24 WebSocket, zero runtime dependencies.",
   "license": "MIT",
   "type": "module",
   "engines": {

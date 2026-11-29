@@ -6,6 +6,7 @@ All notable changes to boxcheck are recorded here. The format follows [Keep a Ch
 
 ### Changed
 - README adds the problem statement, recorded demo output and install options.
+- CLI help, the report title, the demo page and the package description no longer use em dashes. The demo still reports the same 7 defects.
 
 ### Added
 - This changelog and a launch post draft (`docs/launch-draft.md`).
