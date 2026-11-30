@@ -123,15 +123,42 @@ async function resolveExternalCdpWsUrl(cdpUrl: string, timeoutMs: number): Promi
   return data.webSocketDebuggerUrl;
 }
 
-async function removeDirWithRetry(dir: string): Promise<void> {
-  for (let attempt = 0; attempt < 15; attempt++) {
+/** How long close() keeps trying to remove the temporary profile before it gives up. */
+const PROFILE_REMOVAL_BUDGET_MS = 5_000;
+/** How long close() waits for Chrome itself to exit after it was told to (and, on Windows, force-killed). */
+const WINDOWS_EXIT_WAIT_MS = 5_000;
+
+export interface RemoveDirOptions {
+  /** Total time to keep retrying, in milliseconds. */
+  budgetMs?: number;
+  /** Removal function; replaceable so tests can simulate a locked folder. */
+  remove?: (dir: string) => void;
+}
+
+/**
+ * Removes a directory, retrying with a short growing delay while it cannot be removed. On Windows,
+ * Chrome's child processes can hold the profile folder (EBUSY, EPERM, ENOTEMPTY) for a moment after the
+ * main process exits, and for seconds on a loaded machine. Returns whether the directory is gone. The
+ * first attempt is immediate, so the usual case costs no extra time.
+ */
+export async function removeDirWithRetry(dir: string, opts: RemoveDirOptions = {}): Promise<boolean> {
+  const budgetMs = opts.budgetMs ?? PROFILE_REMOVAL_BUDGET_MS;
+  const remove = opts.remove ?? ((target: string) => rmSync(target, { recursive: true, force: true }));
+  const deadline = Date.now() + budgetMs;
+  let delayMs = 40;
+
+  for (;;) {
     try {
-      rmSync(dir, { recursive: true, force: true });
-      if (!existsSync(dir)) return;
+      remove(dir);
     } catch {
-      // Windows Chrome subprocesses can release profile locks slightly after exit
+      // Still locked: retry below until the budget runs out
     }
-    await new Promise((r) => setTimeout(r, 120));
+    if (!existsSync(dir)) return true;
+
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) return false;
+    await new Promise((r) => setTimeout(r, Math.min(delayMs, remaining)));
+    delayMs = Math.min(delayMs * 2, 320);
   }
 }
 
@@ -159,7 +186,7 @@ async function terminateProcessTree(child: ChildProcess): Promise<void> {
           killProcessTreeSync(child.pid);
         }
       }, 250);
-      giveUpTimer = setTimeout(finish, 3_000);
+      giveUpTimer = setTimeout(finish, WINDOWS_EXIT_WAIT_MS);
       return;
     }
 

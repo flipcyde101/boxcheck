@@ -40,9 +40,11 @@ describe("raw CDP native-WebSocket browser runner & cascade attribution (Review 
     expect(existsSync(profileDir!)).toBe(true);
     expect(browser.wsUrl).toMatch(/^ws:\/\/127\.0\.0\.1:\d+\//);
 
+    // close() waits for Chrome to exit and retries the removal while Windows still holds the folder,
+    // so the profile must be gone the moment it resolves. The timeout allows for a loaded machine.
     await browser.close();
     expect(existsSync(profileDir!)).toBe(false);
-  }, 15_000);
+  }, 40_000);
 
   it("detects real OVERLAP, H_OVERFLOW, TEXT_CLIPPED, and OCCLUDED with winning_css on a real Chrome DOM", async () => {
     const html = `<!doctype html><html><head><style>
@@ -337,5 +339,108 @@ describe("built-in demo reports the same seven phone defects on every operating 
       expect(report.viewports[0].defects, `desktop defects with ${swap.body}`).toEqual([]);
       expect(withoutClippedAmount(report.viewports[1].defects), `phone defects with ${swap.body}`).toEqual(DEMO_PHONE_DEFECTS);
     }
+  }, 60_000);
+
+  it("flags the Pro card text left under the cookie banner once the other phone bugs are fixed", async () => {
+    // The demo page with every phone bug fixed except the banner (the fixes an agent would make for
+    // lines 89, 102 and 106). The banner then sits on the Pro card: text, not a control.
+    const demo = await startDemoSiteServer();
+    let html: string;
+    try {
+      html = await (await fetch(demo.url)).text();
+    } finally {
+      await demo.close();
+    }
+    const fixPhoneRule = (page: string, selector: string, body: string): string => {
+      // Rules inside the 480px block are indented by six spaces; the base rules by four.
+      const rule = new RegExp(`\\n      \\${selector} \\{[^}]*\\}`);
+      expect(rule.test(page), `phone rule for ${selector}`).toBe(true);
+      return page.replace(rule, `\n      ${selector} { ${body} }`);
+    };
+    let fixed = html;
+    fixed = fixPhoneRule(fixed, ".nav-cta", "padding: 10px 14px;");
+    fixed = fixPhoneRule(fixed, ".hero-section", "padding-top: 24px;");
+    fixed = fixPhoneRule(fixed, ".hero-title", "font-size: 28px;");
+    fixed = fixPhoneRule(fixed, ".pricing-grid", "grid-template-columns: 1fr;");
+    fixed = fixPhoneRule(fixed, ".upgrade-btn", "width: 100%;");
+
+    const site = await startTestSite(fixed);
+    servers.push(site.server);
+    const report = await runAudit({
+      url: site.url,
+      viewports: [{ width: 1440, height: 900, label: "1440x900" }, ...MOBILE],
+    });
+
+    expect(report.viewports[0].defects).toEqual([]);
+    const banner = report.viewports[1].defects.map(({ winning_css: _css, ...rest }) => rest);
+    expect(banner).toEqual([
+      {
+        kind: "OCCLUDED",
+        vp: "390x844",
+        el: "div.plan-card:nth-of-type(2) > h3:nth-of-type(1)",
+        occluded_by: "div.cookie-banner",
+        box: { x: 45, y: 400, w: 300, h: 24 },
+      },
+      {
+        kind: "OCCLUDED",
+        vp: "390x844",
+        el: "div.plan-card:nth-of-type(2) > div.price:nth-of-type(1)",
+        occluded_by: "div.cookie-banner",
+        box: { x: 45, y: 432, w: 300, h: 37 },
+      },
+    ]);
+    for (const d of report.viewports[1].defects) {
+      expect(d.winning_css).toMatch(/\(\.cookie-banner \{ display: block; position: fixed; left: 0px \}\)$/);
+    }
+  }, 30_000);
+
+  it("flags covered text only when a layer really hides it and it cannot be scrolled clear", async () => {
+    const block = (id: string, top: number, text: string) =>
+      `<p id="${id}" style="position:absolute; left:20px; top:${top}px; width:300px; height:40px; margin:0; line-height:40px;">${text}</p>`;
+    const layer = (id: string, top: number, extra: string, attrs = "") =>
+      `<div id="${id}" ${attrs} style="position:fixed; left:0; right:0; top:${top}px; height:60px; ${extra}"></div>`;
+    const staticPage = `<!doctype html><html><head><style>
+      html, body { margin: 0; height: 100%; overflow: hidden; font: 16px/24px sans-serif; }
+    </style></head><body>
+      ${block("solid-text", 100, "Hidden by a solid fixed bar")}
+      ${layer("solid", 90, "background:#c00;")}
+      ${block("clickthrough-text", 200, "Under a click-through layer")}
+      ${layer("clickthrough", 190, "background:#c00; pointer-events:none;")}
+      ${block("clear-text", 300, "Under a see-through layer")}
+      ${layer("clear", 290, "background:transparent;")}
+      ${block("dialog-text", 400, "Under a dialog")}
+      ${layer("dialog", 390, "background:#c00;", 'role="dialog"')}
+      ${block("faded-text", 500, "Under an invisible layer")}
+      ${layer("faded", 490, "background:#c00; opacity:0;")}
+      ${block("edge-text", 600, "Only its top edge is covered")}
+      ${layer("edge", 550, "background:#c00;")}
+      <div id="own" style="position:fixed; left:0; right:0; top:700px; height:60px; background:#c00;"><p id="own-text" style="margin:10px 20px; line-height:40px;">Text that belongs to its own bar</p></div>
+    </body></html>`;
+    const fixedSite = await startTestSite(staticPage);
+    servers.push(fixedSite.server);
+    const fixedReport = await runAudit({ url: fixedSite.url, viewports: MOBILE });
+    expect(fixedReport.viewports[0].defects.map(({ box: _box, winning_css: _css, ...rest }) => rest)).toEqual([
+      { kind: "OCCLUDED", vp: "390x844", el: "p#solid-text", occluded_by: "div#solid" },
+    ]);
+
+    // A long page with a fixed bar at the bottom: the paragraph under the bar can be scrolled into view.
+    const paragraphs = Array.from({ length: 40 }, (_, i) => `<p style="margin:0; height:60px; line-height:60px;">Paragraph ${i + 1}</p>`).join("");
+    const longPage = `<!doctype html><html><head><style>
+      body { margin: 0; font: 16px/24px sans-serif; }
+      #bar { position: fixed; left: 0; right: 0; bottom: 0; height: 90px; background: #c00; }
+    </style></head><body>${paragraphs}<div id="bar"></div></body></html>`;
+    const longSite = await startTestSite(longPage);
+    servers.push(longSite.server);
+    const longReport = await runAudit({ url: longSite.url, viewports: MOBILE });
+    expect(longReport.viewports[0].defects).toEqual([]);
+
+    // The same bar on a page too short to scroll hides its paragraph for good.
+    const shortParagraphs = Array.from({ length: 14 }, (_, i) => `<p style="margin:0; height:60px; line-height:60px;">Paragraph ${i + 1}</p>`).join("");
+    const shortSite = await startTestSite(longPage.replace(paragraphs, shortParagraphs));
+    servers.push(shortSite.server);
+    const shortReport = await runAudit({ url: shortSite.url, viewports: MOBILE });
+    expect(shortReport.viewports[0].defects.map((d) => [d.kind, d.el, d.occluded_by])).toEqual([
+      ["OCCLUDED", "p:nth-of-type(14)", "div#bar"],
+    ]);
   }, 60_000);
 });

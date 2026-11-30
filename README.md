@@ -108,7 +108,7 @@ npx boxcheck diff http://localhost:3000 --fail-on-defects
 | `H_OVERFLOW` | Page `scrollWidth > clientWidth` + protruding elements past viewport edge | Skips intentional `overflow-x: auto/scroll/hidden` containers and their scrollable children; deduplicates ancestor/descendant chains |
 | `TEXT_CLIPPED` | Text exceeds `overflow: hidden/clip` box by `>=6px` | Ignores intentional `text-overflow: ellipsis` and `-webkit-line-clamp` truncation |
 | `OFF_SCREEN` | Visible interactive element pushed `>50%` outside horizontal viewport | Ignores elements inside horizontal scroll containers, clipped/hidden/zero-opacity nodes |
-| `OCCLUDED` | `elementFromPoint(cx, cy)` hits an unrelated higher z-index blocker | Ignores self, descendants, ancestors, and elements clipped out by scroll ancestors |
+| `OCCLUDED` | A control whose centre `elementFromPoint(cx, cy)` hits an unrelated blocker, or readable text whose centre is painted over by an unrelated `fixed`/`sticky` layer | Ignores self, descendants, ancestors, and elements clipped out by scroll ancestors. For text it also ignores see-through and click-through layers, dialogs, menus, listboxes and tooltips, and text that can be scrolled clear of the layer; a covered container is not reported again when its covered child already is |
 
 Each defect is enriched via CDP `CSS.getMatchedStylesForNode` with the exact deduplicated `winning_css` rule so your coding agent fixes the root CSS line directly.
 

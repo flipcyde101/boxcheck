@@ -6,6 +6,7 @@ All notable changes to boxcheck are recorded here. The format follows [Keep a Ch
 
 ### Added
 - `boxcheck --version` and `-v` print the version. They used to fail with "Unknown command".
+- `OCCLUDED` now also covers readable text, not only controls: an element with text of its own whose centre is painted over by an unrelated `position: fixed` or `sticky` layer. In 0.1.1 a cookie banner sitting on a pricing card reported a clean page. Not reported: text that can be scrolled clear of the layer, see-through or click-through layers, dialogs, menus, listboxes and tooltips, and a container whose covered child is already reported. The built-in demo is unaffected and still reports seven defects.
 
 ### Changed
 - Compact JSON (`--json` and the MCP `boxcheck_audit` tool) lists the most serious defects first: `OCCLUDED`, `OVERLAP`, `H_OVERFLOW`, `OFF_SCREEN`, then `TEXT_CLIPPED`. The 1,750 character budget now cuts the least serious entries. In 0.1.1 it cut whichever defect was detected last, which on the demo was the checkout button under the cookie banner.
@@ -16,6 +17,7 @@ All notable changes to boxcheck are recorded here. The format follows [Keep a Ch
 - `winning_css` line numbers for inline `<style>` blocks are lines of the HTML file. They were counted from the `<style>` tag, so the number pointed at a different rule in the file. Linked stylesheets keep their own file line. A `<style>` block inserted by script is labelled `style block line N`.
 - The built-in demo reports the same seven defects on Windows, macOS and Linux. It used to report six on macOS, without the covered checkout button, because the layout followed the system font's line heights. The page now sets its own line heights and button fonts and fixes the height of the two text blocks that wrap at phone widths. The Windows result is unchanged.
 - The demo page's CSS was tightened so the reported file lines are the ones 0.1.1 printed: 89, 102, 106 and 115. They are now true lines of the served page; in 0.1.1 "line 89" was counted from the `<style>` tag.
+- Closing the browser waits longer for Chrome to exit on Windows (up to 5 s after the forced kill, was 3 s) and keeps retrying the removal of its temporary profile for up to 5 s (was 1.8 s) while the folder is still locked. On a heavily loaded machine the profile folder could be left behind.
 - README no longer understates the tarball size.
 
 ## [0.1.1] - 2026-11-30
