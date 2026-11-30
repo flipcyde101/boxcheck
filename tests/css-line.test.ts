@@ -6,8 +6,8 @@ import { formatCssLocation } from "../src/audit/cascade.js";
 
 describe("formatCssLocation: where a winning rule's line number is counted from", () => {
   it("adds the <style> tag's own line for a parser-inserted inline block, giving the HTML file line", () => {
-    // Demo page: the tag is on file line 7 (zero-based 6) and the rule is zero-based line 88 of the block.
-    expect(formatCssLocation(88, { isInline: true, startLine: 6, sourceURL: "http://127.0.0.1:3000/" })).toBe("line 95 ");
+    // Demo page: the tag is on file line 7 (zero-based 6) and the rule is zero-based line 82 of the block.
+    expect(formatCssLocation(82, { isInline: true, startLine: 6, sourceURL: "http://127.0.0.1:3000/" })).toBe("line 89 ");
     expect(formatCssLocation(0, { isInline: true, startLine: 0, sourceURL: "http://127.0.0.1:3000/" })).toBe("line 1 ");
     // A header without a start line counts as starting on the first line.
     expect(formatCssLocation(4, { isInline: true, sourceURL: "http://127.0.0.1:3000/" })).toBe("line 5 ");

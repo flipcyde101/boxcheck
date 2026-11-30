@@ -68,27 +68,27 @@ describe("CLI arg parser & end-to-end --demo execution", () => {
     expect(parsed.totalDefects).toBeGreaterThanOrEqual(3);
     expect(parsed.defects.some((d: { kind: string }) => d.kind === "OVERLAP")).toBe(true);
     expect(parsed.defects.some((d: { kind: string }) => d.kind === "H_OVERFLOW")).toBe(true);
-    // Most serious first, nothing dropped, and the clipped buttons that share one rule collapse into
-    // one counted entry. Totals differ by platform: Windows and Linux report 7 defects, the macOS CI
-    // runner reports 6 with no OCCLUDED defect for the checkout button. So the OCCLUDED entry is only
-    // required to lead when the platform produces it; tests/compact-json.test.ts pins the full shape.
-    const rank = ["OCCLUDED", "OVERLAP", "H_OVERFLOW", "OFF_SCREEN", "TEXT_CLIPPED"];
-    const ranks = parsed.defects.map((d: { kind: string }) => rank.indexOf(d.kind));
-    expect(ranks.every((r: number) => r >= 0)).toBe(true);
-    expect(ranks).toEqual([...ranks].sort((x: number, y: number) => x - y));
-    const occluded = parsed.defects.filter((d: { kind: string }) => d.kind === "OCCLUDED");
-    if (occluded.length > 0) {
-      expect(parsed.defects[0].el).toBe("button.checkout-btn");
-      expect(parsed.defects[0].occluded_by).toBe("div.cookie-banner");
-    }
+    // The demo page fixes its own line heights and button fonts, so every operating system reports
+    // the same seven defects. Most serious first: the covered checkout button leads, nothing is
+    // dropped, and the three clipped buttons that share one rule are one counted entry.
+    expect(parsed.totalDefects).toBe(7);
     expect(parsed.truncated).toBeUndefined();
-    const represented = parsed.defects.reduce((sum: number, d: { count?: number }) => sum + (d.count ?? 1), 0);
-    expect(represented).toBe(parsed.totalDefects);
-    const clipped = parsed.defects.filter((d: { kind: string }) => d.kind === "TEXT_CLIPPED");
-    expect(clipped).toHaveLength(1);
-    expect(clipped[0].count).toBeGreaterThanOrEqual(2);
-    expect(clipped[0].el).toContain("button.upgrade-btn");
-    expect(clipped[0].winning_css).toMatch(/^line \d+ \(\.upgrade-btn \{/);
+    expect(parsed.defects.map((d: { kind: string }) => d.kind)).toEqual([
+      "OCCLUDED",
+      "OVERLAP",
+      "H_OVERFLOW",
+      "OFF_SCREEN",
+      "TEXT_CLIPPED",
+    ]);
+    expect(parsed.defects[0].el).toBe("button.checkout-btn");
+    expect(parsed.defects[0].occluded_by).toBe("div.cookie-banner");
+    expect(parsed.defects[0].winning_css).toMatch(/^line 115 \(\.cookie-banner \{/);
+    expect(parsed.defects[1].area_px).toBe(4536);
+    expect(parsed.defects[2].overflow_px).toBe(72);
+    expect(parsed.defects[3].overflow_px).toBe(51);
+    expect(parsed.defects[4].count).toBe(3);
+    expect(parsed.defects[4].el).toBe("div.plan-card:nth-of-type(1) > button.upgrade-btn:nth-of-type(1)");
+    if (process.platform === "win32") expect(parsed.defects[4].clipped_px).toBe(75);
     expect(stdout.length).toBeLessThanOrEqual(1751); // 1,750 character budget plus the trailing newline
 
     expect(existsSync(outHtml)).toBe(true);

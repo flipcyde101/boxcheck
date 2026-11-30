@@ -19,7 +19,7 @@ function makeReport(defects: LayoutDefect[], vps: string[] = ["390x844"]): Audit
   };
 }
 
-const UPGRADE_CSS = "line 112 (.upgrade-btn { width: 92px; overflow: hidden; white-space: nowrap })";
+const UPGRADE_CSS = "line 106 (.upgrade-btn { width: 92px; overflow: hidden; white-space: nowrap })";
 
 // The seven defects the built-in demo reports on 390x844, in detection order.
 function demoDefects(): LayoutDefect[] {
@@ -31,14 +31,14 @@ function demoDefects(): LayoutDefect[] {
       a: "button.nav-cta",
       b: "h1.hero-title",
       area_px: 4536,
-      winning_css: "line 95 (.nav-cta { position: absolute; left: 16px; top: 52px })",
+      winning_css: "line 89 (.nav-cta { position: absolute; left: 16px; top: 52px })",
     },
     {
       kind: "H_OVERFLOW",
       vp: "390x844",
       el: "div.pricing-grid",
       overflow_px: 72,
-      winning_css: "line 108 (.pricing-grid { width: 438px; grid-template-columns: repeat(3, 136px) })",
+      winning_css: "line 102 (.pricing-grid { width: 438px; grid-template-columns: repeat(3, 136px) })",
     },
     { kind: "TEXT_CLIPPED", vp: "390x844", el: btn(1), clipped_px: 75, winning_css: UPGRADE_CSS },
     { kind: "TEXT_CLIPPED", vp: "390x844", el: btn(2), clipped_px: 53, winning_css: UPGRADE_CSS },
@@ -49,7 +49,7 @@ function demoDefects(): LayoutDefect[] {
       vp: "390x844",
       el: "button.checkout-btn",
       occluded_by: "div.cookie-banner",
-      winning_css: "line 121 (.cookie-banner { display: block; position: fixed; left: 0px })",
+      winning_css: "line 115 (.cookie-banner { display: block; position: fixed; left: 0px })",
     },
   ];
 }
@@ -73,7 +73,7 @@ describe("compact JSON keeps the most serious defects inside the token budget", 
       vp: "390x844",
       el: "button.checkout-btn",
       occluded_by: "div.cookie-banner",
-      winning_css: "line 121 (.cookie-banner { display: block; position: fixed; left: 0px })",
+      winning_css: "line 115 (.cookie-banner { display: block; position: fixed; left: 0px })",
     });
     expect(jsonStr.length).toBeLessThanOrEqual(1750);
   });
@@ -199,7 +199,7 @@ describe("compact JSON keeps the most serious defects inside the token budget", 
       vp: "390x844",
       el: "button.checkout-btn",
       occluded_by: "div.cookie-banner",
-      winning_css: "line 121 (.cookie-banner { display: block; position: fixed; left: 0px })",
+      winning_css: "line 115 (.cookie-banner { display: block; position: fixed; left: 0px })",
     });
 
     const jsonStr = formatCompactAuditJson(makeReport(defects), 50);

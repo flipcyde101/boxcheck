@@ -10,7 +10,7 @@ const DEMO_HTML = `<!doctype html>
     * { box-sizing: border-box; }
     body {
       margin: 0;
-      font-family: system-ui, -apple-system, Segoe UI, sans-serif;
+      font: 16px/21px system-ui, -apple-system, Segoe UI, sans-serif;
       background: #0d1117;
       color: #e6edf3;
     }
@@ -25,15 +25,15 @@ const DEMO_HTML = `<!doctype html>
       position: relative;
       height: 64px;
     }
-    .brand { font-weight: 700; font-size: 18px; color: #58a6ff; white-space: nowrap; }
+    .brand { font-weight: 700; font-size: 18px; line-height: 24px; color: #58a6ff; white-space: nowrap; }
     .nav-cta {
       background: #238636;
       color: #fff;
       border: 0;
       border-radius: 6px;
       padding: 10px 18px;
-      font-weight: 600;
-      font-size: 14px;
+      font: 600 14px/16px Arial, sans-serif;
+      white-space: nowrap;
       cursor: pointer;
     }
     .hero-section {
@@ -48,7 +48,6 @@ const DEMO_HTML = `<!doctype html>
     }
     .hero-sub {
       color: #8b949e;
-      font-size: 16px;
       margin: 0 0 28px;
     }
     .pricing-grid {
@@ -62,36 +61,31 @@ const DEMO_HTML = `<!doctype html>
       border-radius: 10px;
       padding: 20px;
     }
-    .plan-card h3 { margin: 0 0 8px; font-size: 18px; }
-    .price { font-size: 28px; font-weight: 700; margin-bottom: 14px; color: #79c0ff; }
+    .plan-card h3 { margin: 0 0 8px; font-size: 18px; line-height: 24px; }
+    .price { font-size: 28px; line-height: 37px; font-weight: 700; margin-bottom: 14px; color: #79c0ff; }
     .upgrade-btn {
       background: #1f6feb;
       color: #fff;
       border: 0;
       border-radius: 6px;
       padding: 10px 14px;
-      font-weight: 600;
-      font-size: 14px;
+      font: 600 14px/16px Arial, sans-serif;
       cursor: pointer;
     }
-    .checkout-bar {
-      max-width: 980px;
-      margin: 28px auto;
-      padding: 0 24px;
-    }
+    .checkout-bar { max-width: 980px; margin: 28px auto; padding: 0 24px; }
     .checkout-btn {
       background: #8957e5;
       color: #fff;
       border: 0;
       border-radius: 6px;
-      padding: 12px 20px;
-      font-size: 15px;
-      font-weight: 600;
+      width: 190px;
+      padding: 12px 0;
+      font: 600 15px/17px Arial, sans-serif;
+      white-space: nowrap;
     }
     .cookie-banner {
       display: none;
     }
-
     /* Classic AI-generated responsive bugs triggered at mobile <= 480px */
     @media (max-width: 480px) {
       .nav-cta {
@@ -133,6 +127,14 @@ const DEMO_HTML = `<!doctype html>
         font-weight: 600;
         z-index: 999;
       }
+    }
+
+    /* Not a bug: the headline is one line and the tagline two lines in this range with the
+       font this page was drawn in. Fixing those heights keeps the phone layout, and so the
+       measurements above, the same with any system font. */
+    @media (min-width: 337px) and (max-width: 427px) {
+      .hero-title { height: 1.15em; }
+      .hero-sub { height: 42px; }
     }
   </style>
 </head>

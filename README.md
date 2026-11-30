@@ -28,18 +28,18 @@ npx boxcheck --demo --json --out ./boxcheck-report.html
 
 Spins up a built-in responsive SaaS pricing page (0 defects on `1440x900` desktop, mobile collisions on `390x844`), audits it in local headless Chrome via raw CDP, prints compact deterministic collision JSON with winning CSS rules, and writes a self-contained visual SVG/PNG overlay report to `./boxcheck-report.html`.
 
-Real output without `--json` (Windows 11, Node 24, local Chrome; the port and timing change per run). The page is a built-in fixture with deliberate mobile bugs; the measurements are real:
+Real output without `--json` (Windows 11, Node 24, local Chrome; the port and timing change per run). The page is a built-in fixture with deliberate mobile bugs; the measurements are real. The page fixes its own line heights and button fonts, so Windows, macOS and Linux report the same seven defects:
 
 ```text
 boxcheck · http://127.0.0.1:55830/ (390x844, 1440x900) · 1793ms · 7 defect(s)
   [390x844] 7 issue(s):
-    • OVERLAP      button.nav-cta ∩ h1.hero-title (4536px²) | line 95 (.nav-cta { position: absolute; left: 16px; top: 52px })
-    • H_OVERFLOW   div.pricing-grid (+72px) | line 108 (.pricing-grid { width: 438px; grid-template-columns: repeat(3, 136px) })
-    • TEXT_CLIPPED div.plan-card:nth-of-type(1) > button.upgrade-btn:nth-of-type(1) (-75px) | line 112 (.upgrade-btn { width: 92px; overflow: hidden; white-space: nowrap })
-    • TEXT_CLIPPED div.plan-card:nth-of-type(2) > button.upgrade-btn:nth-of-type(1) (-53px) | line 112 (.upgrade-btn { width: 92px; overflow: hidden; white-space: nowrap })
-    • TEXT_CLIPPED div.plan-card:nth-of-type(3) > button.upgrade-btn:nth-of-type(1) (-67px) | line 112 (.upgrade-btn { width: 92px; overflow: hidden; white-space: nowrap })
-    • OFF_SCREEN   div.plan-card:nth-of-type(3) > button.upgrade-btn:nth-of-type(1) (+51px) | line 112 (.upgrade-btn { width: 92px; overflow: hidden; white-space: nowrap })
-    • OCCLUDED     button.checkout-btn (blocked by div.cookie-banner) | line 121 (.cookie-banner { display: block; position: fixed; left: 0px })
+    • OVERLAP      button.nav-cta ∩ h1.hero-title (4536px²) | line 89 (.nav-cta { position: absolute; left: 16px; top: 52px })
+    • H_OVERFLOW   div.pricing-grid (+72px) | line 102 (.pricing-grid { width: 438px; grid-template-columns: repeat(3, 136px) })
+    • TEXT_CLIPPED div.plan-card:nth-of-type(1) > button.upgrade-btn:nth-of-type(1) (-75px) | line 106 (.upgrade-btn { width: 92px; overflow: hidden; white-space: nowrap })
+    • TEXT_CLIPPED div.plan-card:nth-of-type(2) > button.upgrade-btn:nth-of-type(1) (-53px) | line 106 (.upgrade-btn { width: 92px; overflow: hidden; white-space: nowrap })
+    • TEXT_CLIPPED div.plan-card:nth-of-type(3) > button.upgrade-btn:nth-of-type(1) (-67px) | line 106 (.upgrade-btn { width: 92px; overflow: hidden; white-space: nowrap })
+    • OFF_SCREEN   div.plan-card:nth-of-type(3) > button.upgrade-btn:nth-of-type(1) (+51px) | line 106 (.upgrade-btn { width: 92px; overflow: hidden; white-space: nowrap })
+    • OCCLUDED     button.checkout-btn (blocked by div.cookie-banner) | line 115 (.cookie-banner { display: block; position: fixed; left: 0px })
   [1440x900] ✓ clean (21 elements)
 ```
 

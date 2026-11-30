@@ -4,7 +4,7 @@ import { existsSync } from "node:fs";
 import { findChromeExecutable, launchHeadlessBrowser } from "../src/cdp/browser.js";
 import { runAudit } from "../src/audit/runner.js";
 import { startDemoSiteServer } from "../src/demo/server.js";
-import type { AuditReport } from "../src/types.js";
+import type { AuditReport, LayoutDefect } from "../src/types.js";
 
 function startTestSite(html: string): Promise<{ server: http.Server; url: string }> {
   return new Promise((resolve) => {
@@ -218,33 +218,124 @@ describe("winning_css line numbers in real Chrome", () => {
       "style block line 3 (.clip-js { width: 60px; overflow: hidden; white-space: nowrap })"
     );
   }, 20_000);
+});
 
-  it("points every demo defect at the line of the served HTML that holds its selector, on both viewport passes", async () => {
+// The launch material quotes these boxes, measurements and line numbers, so they are pinned.
+// Clipped amounts are left out here: they depend on glyph widths and are checked separately.
+const UPGRADE_BTN = (n: number) => `div.plan-card:nth-of-type(${n}) > button.upgrade-btn:nth-of-type(1)`;
+const UPGRADE_CSS = "line 106 (.upgrade-btn { width: 92px; overflow: hidden; white-space: nowrap })";
+const DEMO_PHONE_DEFECTS = [
+  {
+    kind: "OVERLAP",
+    a: "button.nav-cta",
+    b: "h1.hero-title",
+    area_px: 4536,
+    box: { x: 16, y: 52, w: 170, h: 36 },
+    box_b: { x: 24, y: 60, w: 342, h: 32 },
+    winning_css: "line 89 (.nav-cta { position: absolute; left: 16px; top: 52px })",
+  },
+  {
+    kind: "H_OVERFLOW",
+    el: "div.pricing-grid",
+    overflow_px: 72,
+    box: { x: 24, y: 174, w: 438, h: 161 },
+    winning_css: "line 102 (.pricing-grid { width: 438px; grid-template-columns: repeat(3, 136px) })",
+  },
+  { kind: "TEXT_CLIPPED", el: UPGRADE_BTN(1), box: { x: 45, y: 278, w: 92, h: 36 }, winning_css: UPGRADE_CSS },
+  { kind: "TEXT_CLIPPED", el: UPGRADE_BTN(2), box: { x: 197, y: 278, w: 92, h: 36 }, winning_css: UPGRADE_CSS },
+  { kind: "TEXT_CLIPPED", el: UPGRADE_BTN(3), box: { x: 349, y: 278, w: 92, h: 36 }, winning_css: UPGRADE_CSS },
+  { kind: "OFF_SCREEN", el: UPGRADE_BTN(3), overflow_px: 51, box: { x: 349, y: 278, w: 92, h: 36 }, winning_css: UPGRADE_CSS },
+  {
+    kind: "OCCLUDED",
+    el: "button.checkout-btn",
+    occluded_by: "div.cookie-banner",
+    box: { x: 24, y: 383, w: 190, h: 41 },
+    winning_css: "line 115 (.cookie-banner { display: block; position: fixed; left: 0px })",
+  },
+];
+
+function withoutClippedAmount(defects: LayoutDefect[]): Array<Record<string, unknown>> {
+  return defects.map((d) => {
+    const { vp: _vp, clipped_px: _clipped, ...rest } = d;
+    return rest;
+  });
+}
+
+describe("built-in demo reports the same seven phone defects on every operating system", () => {
+  const servers: http.Server[] = [];
+
+  afterEach(async () => {
+    while (servers.length > 0) {
+      const s = servers.pop()!;
+      await new Promise<void>((r) => s.close(() => r()));
+    }
+  });
+
+  it("is clean from 1440 down to 481 wide and reports the pinned seven at 390x844", async () => {
     const demo = await startDemoSiteServer();
     try {
       const html = await (await fetch(demo.url)).text();
       const lines = html.split("\n");
-      // Desktop first, so the mobile pass is the second cascade lookup on one CDP session.
+      const wide = [1440, 1280, 1024, 768, 600, 520, 481].map((w) => ({ width: w, height: 844, label: `${w}x844` }));
+      // Wide passes first, so the phone pass is a later cascade lookup on one CDP session.
       const report = await runAudit({
         url: demo.url,
-        viewports: [{ width: 1440, height: 900, label: "1440x900" }, ...MOBILE],
+        viewports: [{ width: 1440, height: 900, label: "1440x900" }, ...wide, ...MOBILE],
       });
-      const defects = report.viewports.flatMap((v) => v.defects);
-      // 7 on Windows and Linux, 6 on the macOS CI runner, so the exact count is not pinned.
-      expect(defects.length).toBeGreaterThanOrEqual(3);
 
-      for (const d of defects) {
+      for (const v of report.viewports.slice(0, -1)) {
+        expect(v.defects, `defects at ${v.vp}`).toEqual([]);
+      }
+      const phone = report.viewports[report.viewports.length - 1];
+      expect(phone.vp).toBe("390x844");
+      expect(withoutClippedAmount(phone.defects)).toEqual(DEMO_PHONE_DEFECTS);
+
+      const clipped = phone.defects.filter((d) => d.kind === "TEXT_CLIPPED").map((d) => d.clipped_px);
+      for (const px of clipped) expect(px).toBeGreaterThanOrEqual(6);
+      // The exact amounts depend on Arial's glyph widths; the launch material quotes the Windows ones.
+      if (process.platform === "win32") expect(clipped).toEqual([75, 53, 67]);
+
+      // Every reported line of the served page holds that defect's selector.
+      for (const d of phone.defects) {
         const m = /^line (\d+) \((\.[\w-]+) \{/.exec(d.winning_css ?? "");
         expect(m, `unexpected winning_css: ${d.winning_css}`).not.toBeNull();
         expect(lines[Number(m![1]) - 1]).toContain(`${m![2]} {`);
       }
-
-      // The mobile override of .nav-cta, not the base rule earlier in the file.
-      const overlap = defects.find((d) => d.kind === "OVERLAP")!;
-      const navLine = Number(/^line (\d+)/.exec(overlap.winning_css!)![1]);
-      expect(lines.slice(navLine - 1, navLine + 6).join("\n")).toContain("position: absolute");
+      // Line 89 is the phone override of .nav-cta, not the base rule earlier in the file.
+      expect(lines.slice(88, 95).join("\n")).toContain("position: absolute");
     } finally {
       await demo.close();
     }
-  }, 30_000);
+  }, 40_000);
+
+  it("keeps every defect box when the page's fonts are swapped, so the result cannot depend on system fonts", async () => {
+    const demo = await startDemoSiteServer();
+    let html: string;
+    try {
+      html = await (await fetch(demo.url)).text();
+    } finally {
+      await demo.close();
+    }
+    const BODY_FONT = "system-ui, -apple-system, Segoe UI, sans-serif";
+    const BUTTON_FONT = "Arial, sans-serif";
+    expect(html).toContain(BODY_FONT);
+    expect(html).toContain(BUTTON_FONT);
+
+    const swaps = [
+      { body: "Verdana, Geneva, DejaVu Sans, sans-serif", button: "Georgia, Times New Roman, DejaVu Serif, serif" },
+      { body: "Courier New, Courier, monospace", button: "Verdana, Geneva, DejaVu Sans, sans-serif" },
+      { body: "Times New Roman, Times, serif", button: "Courier New, Courier, monospace" },
+    ];
+    for (const swap of swaps) {
+      const swapped = html.split(BODY_FONT).join(swap.body).split(BUTTON_FONT).join(swap.button);
+      const site = await startTestSite(swapped);
+      servers.push(site.server);
+      const report = await runAudit({
+        url: site.url,
+        viewports: [{ width: 1440, height: 900, label: "1440x900" }, ...MOBILE],
+      });
+      expect(report.viewports[0].defects, `desktop defects with ${swap.body}`).toEqual([]);
+      expect(withoutClippedAmount(report.viewports[1].defects), `phone defects with ${swap.body}`).toEqual(DEMO_PHONE_DEFECTS);
+    }
+  }, 60_000);
 });
