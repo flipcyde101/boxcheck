@@ -25,7 +25,7 @@ export interface ParsedCliArgs {
 }
 
 function printHelp(): void {
-  console.log(`boxcheck v0.1.0 - Local <500-token DOM geometry & CSS collision oracle (CLI + MCP)
+  console.log(`boxcheck v0.1.1 - Local <500-token DOM geometry & CSS collision oracle (CLI + MCP)
 
 Usage:
   boxcheck audit <url> [options]    Detect OVERLAP, H_OVERFLOW, TEXT_CLIPPED, OFF_SCREEN, OCCLUDED
