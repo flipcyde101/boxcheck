@@ -84,7 +84,7 @@ function trackStyleSheetHeaders(cdp: CdpClient, sessionId: string): SheetHeaders
     "CSS.styleSheetAdded",
     (ev) => {
       const h = ev.params?.header as (StyleSheetHeader & { styleSheetId?: string }) | undefined;
-      if (!h || typeof h.styleSheetId !== "string") return;
+      if (typeof h?.styleSheetId !== "string") return;
       headers.set(h.styleSheetId, {
         isInline: h.isInline === true,
         startLine: typeof h.startLine === "number" ? h.startLine : 0,
