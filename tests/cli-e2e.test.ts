@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseCliArgs } from "../src/cli.js";
 import { VERSION } from "../src/version.js";
+import { itWithBrowser } from "./helpers/browser.js";
 
 describe("CLI arg parser & end-to-end --demo execution", () => {
   const tempDirs: string[] = [];
@@ -53,7 +54,7 @@ describe("CLI arg parser & end-to-end --demo execution", () => {
     expect(help).toContain("-v, --version");
   });
 
-  it("runs compiled dist/cli.js --demo --json and emits <500-token collision JSON + HTML overlay report", () => {
+  itWithBrowser("runs compiled dist/cli.js --demo --json and emits <500-token collision JSON + HTML overlay report", () => {
     const dir = mkdtempSync(join(tmpdir(), "boxcheck-demo-"));
     tempDirs.push(dir);
     const outHtml = join(dir, "report.html");

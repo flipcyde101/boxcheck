@@ -1,8 +1,9 @@
-import { describe, it, expect, afterEach } from "vitest";
+import { it, expect, afterEach } from "vitest";
 import http from "node:http";
 import { existsSync } from "node:fs";
 import { findChromeExecutable, launchHeadlessBrowser } from "../src/cdp/browser.js";
 import { runAudit } from "../src/audit/runner.js";
+import { describeWithBrowser } from "./helpers/browser.js";
 import { startDemoSiteServer } from "../src/demo/server.js";
 import type { AuditReport, LayoutDefect } from "../src/types.js";
 
@@ -20,7 +21,7 @@ function startTestSite(html: string): Promise<{ server: http.Server; url: string
   });
 }
 
-describe("raw CDP native-WebSocket browser runner & cascade attribution (Review Focus #2)", () => {
+describeWithBrowser("raw CDP native-WebSocket browser runner & cascade attribution (Review Focus #2)", () => {
   const servers: http.Server[] = [];
 
   afterEach(async () => {
@@ -107,7 +108,7 @@ function cssFor(report: AuditReport, selectorFragment: string): string {
   return hit;
 }
 
-describe("winning_css line numbers in real Chrome", () => {
+describeWithBrowser("winning_css line numbers in real Chrome", () => {
   const servers: http.Server[] = [];
 
   afterEach(async () => {
@@ -263,7 +264,7 @@ function withoutClippedAmount(defects: LayoutDefect[]): Array<Record<string, unk
   });
 }
 
-describe("built-in demo reports the same seven phone defects on every operating system", () => {
+describeWithBrowser("built-in demo reports the same seven phone defects on every operating system", () => {
   const servers: http.Server[] = [];
 
   afterEach(async () => {

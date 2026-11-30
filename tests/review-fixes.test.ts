@@ -8,6 +8,7 @@ import { formatCompactAuditJson } from "../src/audit/format.js";
 import { runAudit } from "../src/audit/runner.js";
 import { launchHeadlessBrowser } from "../src/cdp/browser.js";
 import { startMcpStdioServer } from "../src/mcp/server.js";
+import { itWithBrowser } from "./helpers/browser.js";
 import type { BaselineSnapshot, CollectedElement, CollectedPageSnapshot } from "../src/types.js";
 
 function makeEl(overrides: Partial<CollectedElement> & { id: number; selector: string }): CollectedElement {
@@ -50,7 +51,7 @@ describe("boxcheck Review Fix Regressions (C1–C4, I1–I4)", () => {
     }
   });
 
-  it("C1 & I2: emits unique selectors for repeated cards, deduplicates H_OVERFLOW, and stays <1800 chars (<450 tokens)", async () => {
+  itWithBrowser("C1 & I2: emits unique selectors for repeated cards, deduplicates H_OVERFLOW, and stays <1800 chars (<450 tokens)", async () => {
     const html = `<!doctype html><html><head><style>
       body { margin:0; font-family:sans-serif; }
       .grid { display:flex; width:450px; }
@@ -192,10 +193,14 @@ describe("boxcheck Review Fix Regressions (C1–C4, I1–I4)", () => {
     expect(diff.unmatchedViewports).toEqual(["768x1024"]);
   });
 
-  it("I3 & I4: throws on unreachable URLs, rejects embedded credentials & metadata IP, and validates --cdp-url", async () => {
+  it("I3 & I4: rejects embedded credentials & metadata IP, and validates --cdp-url", async () => {
     expect(() => validateHttpUrl("https://user:secret@example.com/")).toThrow(/credential/i);
     expect(() => validateHttpUrl("http://169.254.169.254/latest/meta-data/")).toThrow(/metadata|blocked/i);
     await expect(launchHeadlessBrowser({ cdpUrl: "file:///C:/Windows/win.ini" })).rejects.toThrow(/cdp-url|protocol/i);
+  });
+
+  // Split from the test above so its checks still run on a machine with no browser.
+  itWithBrowser("I3 & I4: throws on unreachable URLs", async () => {
     await expect(
       runAudit({ url: "http://127.0.0.1:59997/", viewports: [{ width: 390, height: 844, label: "390x844" }] })
     ).rejects.toThrow(/navigation|ERR_/i);

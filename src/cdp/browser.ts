@@ -56,6 +56,62 @@ function installGlobalSignalHooks(): void {
   process.on("SIGTERM", () => handleSignal("SIGTERM", 143));
 }
 
+/** A readable name for the browser binary that was launched, for error messages. */
+export function browserLabel(exe: string): string {
+  const file = exe.split(/[\\/]/).pop() ?? exe;
+  const name = file.toLowerCase();
+  if (name.includes("edge")) return "Microsoft Edge";
+  if (name.includes("brave")) return "Brave";
+  if (name.includes("chromium")) return "Chromium";
+  if (name.includes("chrome")) return "Google Chrome";
+  return file;
+}
+
+function describeBrowserOutput(stderr: string): string | null {
+  const text = stderr.trim();
+  return text ? `Last output: ${text.slice(-300).trim()}` : null;
+}
+
+/**
+ * The error for a browser that exits before it reports its DevTools URL. It names the binary that
+ * was launched, how it exited and what it printed. On Windows a browser that cannot start under the
+ * current account exits without printing anything, so that case gets a hint.
+ */
+export function describeBrowserExit(info: {
+  exe: string;
+  code: number | null;
+  signal: NodeJS.Signals | null;
+  stderr: string;
+  platform?: NodeJS.Platform;
+}): string {
+  const label = browserLabel(info.exe);
+  const how =
+    info.code !== null ? `exit code ${info.code}` : info.signal ? `killed by ${info.signal}` : "no exit code";
+  const head = `${label} exited before it was ready (${how}). Binary: ${info.exe}.`;
+
+  const output = describeBrowserOutput(info.stderr);
+  if (output) return `${head} ${output}`;
+
+  const silent = `${head} It printed nothing to stderr.`;
+  if ((info.platform ?? process.platform) !== "win32") return silent;
+  if (label === "Microsoft Edge") {
+    return (
+      `${silent} Edge has been seen to exit like this when started by the Windows SYSTEM account ` +
+      "(a service, CI agent or scheduled task). Use Chrome with --chrome-path, or run boxcheck as a normal user."
+    );
+  }
+  return (
+    `${silent} On Windows this can mean the browser cannot start under the current account or session, ` +
+    "for example as SYSTEM. Try another browser with --chrome-path, or attach to a running one with --cdp-url."
+  );
+}
+
+/** The error for a browser that starts but never reports its DevTools URL. */
+export function describeBrowserStartTimeout(info: { exe: string; timeoutMs: number; stderr: string }): string {
+  const head = `Timed out after ${info.timeoutMs} ms waiting for ${browserLabel(info.exe)} to report its DevTools URL. Binary: ${info.exe}.`;
+  return `${head} ${describeBrowserOutput(info.stderr) ?? "It printed nothing to stderr."}`;
+}
+
 export function findChromeExecutable(explicitPath?: string): string | null {
   const candidates: string[] = [];
   if (explicitPath) candidates.push(explicitPath);
@@ -274,7 +330,7 @@ export async function launchHeadlessBrowser(opts: {
       };
       const timer = setTimeout(() => {
         cleanup();
-        reject(new Error(`Timed out waiting for headless Chrome DevTools URL. Stderr: ${stderrBuf.slice(-300)}`));
+        reject(new Error(describeBrowserStartTimeout({ exe, timeoutMs, stderr: stderrBuf })));
       }, timeoutMs);
 
       const onStderr = (chunk: Buffer) => {
@@ -289,9 +345,9 @@ export async function launchHeadlessBrowser(opts: {
         cleanup();
         reject(err);
       };
-      const onExit = (code: number | null) => {
+      const onExit = (code: number | null, signal: NodeJS.Signals | null) => {
         cleanup();
-        reject(new Error(`Headless Chrome exited early (code ${code ?? "null"}): ${stderrBuf.slice(-300)}`));
+        reject(new Error(describeBrowserExit({ exe, code, signal, stderr: stderrBuf })));
       };
 
       child.stderr?.on("data", onStderr);
