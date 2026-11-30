@@ -10,6 +10,12 @@ interface PendingCall {
   timer: ReturnType<typeof setTimeout>;
 }
 
+interface EventListener {
+  method: string;
+  sessionId?: string;
+  handler: (ev: CdpEventMessage) => void;
+}
+
 interface EventWaiter {
   method: string;
   sessionId?: string;
@@ -23,6 +29,7 @@ export class CdpClient {
   private nextId = 1;
   private readonly pending = new Map<number, PendingCall>();
   private readonly waiters = new Set<EventWaiter>();
+  private readonly listeners = new Set<EventListener>();
   private closed = false;
 
   private constructor(ws: WebSocket) {
@@ -56,6 +63,15 @@ export class CdpClient {
           params: (msg.params as Record<string, unknown>) ?? {},
           sessionId: typeof msg.sessionId === "string" ? msg.sessionId : undefined,
         };
+        for (const l of [...this.listeners]) {
+          if (l.method !== event.method) continue;
+          if (l.sessionId && event.sessionId !== l.sessionId) continue;
+          try {
+            l.handler(event);
+          } catch {
+            // A listener must never break CDP message handling
+          }
+        }
         for (const w of [...this.waiters]) {
           if (w.method !== event.method) continue;
           if (w.sessionId && event.sessionId !== w.sessionId) continue;
@@ -147,6 +163,15 @@ export class CdpClient {
       };
       this.waiters.add(waiter);
     });
+  }
+
+  /** Subscribes to every occurrence of a CDP event until the returned function is called. */
+  on(method: string, handler: (ev: CdpEventMessage) => void, sessionId?: string): () => void {
+    const listener: EventListener = { method, sessionId, handler };
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
   }
 
   close(): void {

@@ -9,10 +9,11 @@ import { diffBaselines } from "./baseline/diff.js";
 import { renderCollisionOverlayHtml } from "./report/overlay.js";
 import { startMcpStdioServer } from "./mcp/server.js";
 import { startDemoSiteServer } from "./demo/server.js";
+import { VERSION } from "./version.js";
 import type { ViewportSpec } from "./types.js";
 
 export interface ParsedCliArgs {
-  mode: "help" | "audit" | "snap" | "diff" | "mcp" | "demo";
+  mode: "help" | "version" | "audit" | "snap" | "diff" | "mcp" | "demo";
   url?: string;
   viewports: ViewportSpec[];
   cdpUrl?: string;
@@ -25,7 +26,7 @@ export interface ParsedCliArgs {
 }
 
 function printHelp(): void {
-  console.log(`boxcheck v0.1.1 - Local <500-token DOM geometry & CSS collision oracle (CLI + MCP)
+  console.log(`boxcheck v${VERSION} - Local <500-token DOM geometry & CSS collision oracle (CLI + MCP)
 
 Usage:
   boxcheck audit <url> [options]    Detect OVERLAP, H_OVERFLOW, TEXT_CLIPPED, OFF_SCREEN, OCCLUDED
@@ -40,10 +41,11 @@ Options:
   --out <file.html>                 Write visual SVG/PNG collision overlay HTML report
   --fail-on-defects                 Exit code 1 if any layout defect or diff is detected
   --threshold <px>                  Pixel threshold for \`diff\` (default: 2)
-  --max-defects <n>                 Max defects in JSON output (default: 12)
+  --max-defects <n>                 Max defect entries in JSON output (default: 12, also capped at 1,750 characters)
   --cdp-url <url>                   Attach to existing Chrome DevTools endpoint (e.g. http://127.0.0.1:9222)
   --chrome-path <path>              Explicit Chrome/Edge/Chromium executable path
-  -h, --help                        Show this help`);
+  -h, --help                        Show this help
+  -v, --version                     Print the boxcheck version`);
 }
 
 function requireValue(argv: string[], idx: number, flag: string): string {
@@ -70,6 +72,9 @@ export function parseCliArgs(argv: string[]): ParsedCliArgs {
   const first = argv[0];
   if (first === "-h" || first === "--help") {
     return parsed;
+  } else if (first === "-v" || first === "--version") {
+    parsed.mode = "version";
+    return parsed;
   } else if (first === "--demo") {
     parsed.mode = "demo";
     startIdx = 1;
@@ -84,6 +89,9 @@ export function parseCliArgs(argv: string[]): ParsedCliArgs {
     const arg = argv[i];
     if (arg === "-h" || arg === "--help") {
       parsed.mode = "help";
+      return parsed;
+    } else if (arg === "-v" || arg === "--version") {
+      parsed.mode = "version";
       return parsed;
     } else if (arg === "--json") {
       parsed.json = true;
@@ -125,6 +133,10 @@ async function main(): Promise<void> {
   const args = parseCliArgs(process.argv.slice(2));
   if (args.mode === "help") {
     printHelp();
+    return;
+  }
+  if (args.mode === "version") {
+    console.log(VERSION);
     return;
   }
 

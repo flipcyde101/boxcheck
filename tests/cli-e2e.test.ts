@@ -4,6 +4,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseCliArgs } from "../src/cli.js";
+import { VERSION } from "../src/version.js";
 
 describe("CLI arg parser & end-to-end --demo execution", () => {
   const tempDirs: string[] = [];
@@ -27,6 +28,31 @@ describe("CLI arg parser & end-to-end --demo execution", () => {
     expect(() => parseCliArgs(["audit", "http://localhost:3000", "--unknown-flag"])).toThrow(/unknown/i);
   });
 
+  it("parses --version and -v as the version mode, in first position or after a command", () => {
+    expect(parseCliArgs(["--version"]).mode).toBe("version");
+    expect(parseCliArgs(["-v"]).mode).toBe("version");
+    expect(parseCliArgs(["audit", "http://localhost:3000", "--version"]).mode).toBe("version");
+    expect(parseCliArgs(["--demo", "-v"]).mode).toBe("version");
+  });
+
+  it("keeps the VERSION constant equal to the package.json version", () => {
+    const pkg = JSON.parse(readFileSync(resolve(process.cwd(), "package.json"), "utf8")) as { version: string };
+    expect(VERSION).toBe(pkg.version);
+  });
+
+  it("prints the bare version for dist/cli.js --version and -v, and uses it in --help", () => {
+    const cliPath = resolve(process.cwd(), "dist", "cli.js");
+    const pkg = JSON.parse(readFileSync(resolve(process.cwd(), "package.json"), "utf8")) as { version: string };
+    for (const flag of ["--version", "-v"]) {
+      const stdout = execFileSync(process.execPath, [cliPath, flag], { encoding: "utf8" });
+      expect(stdout).toBe(`${pkg.version}
+`);
+    }
+    const help = execFileSync(process.execPath, [cliPath, "--help"], { encoding: "utf8" });
+    expect(help).toContain(`boxcheck v${pkg.version} `);
+    expect(help).toContain("-v, --version");
+  });
+
   it("runs compiled dist/cli.js --demo --json and emits <500-token collision JSON + HTML overlay report", () => {
     const dir = mkdtempSync(join(tmpdir(), "boxcheck-demo-"));
     tempDirs.push(dir);
@@ -42,7 +68,17 @@ describe("CLI arg parser & end-to-end --demo execution", () => {
     expect(parsed.totalDefects).toBeGreaterThanOrEqual(3);
     expect(parsed.defects.some((d: { kind: string }) => d.kind === "OVERLAP")).toBe(true);
     expect(parsed.defects.some((d: { kind: string }) => d.kind === "H_OVERFLOW")).toBe(true);
-    expect(stdout.length).toBeLessThan(2400);
+    // 0.1.2: the covered checkout button must survive the token budget, and the
+    // three clipped buttons that share one rule collapse into one counted entry.
+    expect(parsed.totalDefects).toBe(7);
+    expect(parsed.defects[0].kind).toBe("OCCLUDED");
+    expect(parsed.defects[0].el).toBe("button.checkout-btn");
+    expect(parsed.truncated).toBeUndefined();
+    const clipped = parsed.defects.filter((d: { kind: string }) => d.kind === "TEXT_CLIPPED");
+    expect(clipped).toHaveLength(1);
+    expect(clipped[0].count).toBe(3);
+    expect(clipped[0].clipped_px).toBe(75);
+    expect(stdout.length).toBeLessThanOrEqual(1751); // 1,750 character budget plus the trailing newline
 
     expect(existsSync(outHtml)).toBe(true);
     const html = readFileSync(outHtml, "utf8");

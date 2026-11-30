@@ -4,6 +4,18 @@ All notable changes to boxcheck are recorded here. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+### Added
+- `boxcheck --version` and `-v` print the version. They used to fail with "Unknown command".
+
+### Changed
+- Compact JSON (`--json` and the MCP `boxcheck_audit` tool) lists the most serious defects first: `OCCLUDED`, `OVERLAP`, `H_OVERFLOW`, `OFF_SCREEN`, then `TEXT_CLIPPED`. The 1,750 character budget now cuts the least serious entries. In 0.1.1 it cut whichever defect was detected last, which on the demo was the checkout button under the cookie banner.
+- Compact JSON merges single elements that hit the same defect in the same viewport from the same `winning_css` rule into one entry with a `count`; `el` and the measurement are those of the worst element. `truncated` counts defects not represented by any entry. The demo now reports all 7 defects in 5 entries (1,353 bytes, down from 1,662 with one defect missing).
+- `--max-defects` limits entries after merging. The help text now says the character budget also applies.
+
+### Fixed
+- `winning_css` line numbers for inline `<style>` blocks are lines of the HTML file. They were counted from the `<style>` tag, so the demo's "line 89" pointed at a different rule in the file; it now reads "line 95". Linked stylesheets keep their own file line. A `<style>` block inserted by script is labelled `style block line N`.
+- README no longer understates the tarball size.
+
 ## [0.1.1] - 2026-11-30
 
 ### Changed

@@ -2,6 +2,7 @@ import type { Readable, Writable } from "node:stream";
 import { createInterface } from "node:readline";
 import { captureBaselineSnapshot, runAudit, type RunAuditOptions } from "../audit/runner.js";
 import { formatCompactAuditJson } from "../audit/format.js";
+import { VERSION } from "../version.js";
 import { DEFAULT_VIEWPORTS, parseViewports, validateHttpUrl } from "../viewports.js";
 import { loadBaseline, saveBaseline } from "../baseline/store.js";
 import { diffBaselines } from "../baseline/diff.js";
@@ -28,7 +29,7 @@ const TOOL_DEFINITIONS = [
   {
     name: "boxcheck_audit",
     description:
-      "Run a 100% local deterministic DOM geometry & CSS collision audit (OVERLAP, H_OVERFLOW, TEXT_CLIPPED, OFF_SCREEN, OCCLUDED) with winning_css cascade attribution in <500 tokens.",
+      "Run a 100% local deterministic DOM geometry & CSS collision audit (OVERLAP, H_OVERFLOW, TEXT_CLIPPED, OFF_SCREEN, OCCLUDED) with winning_css cascade attribution in <500 tokens. Most serious defects come first; elements that hit one defect from the same CSS rule are merged into one entry with a count.",
     inputSchema: {
       type: "object",
       properties: {
@@ -37,7 +38,7 @@ const TOOL_DEFINITIONS = [
           type: "string",
           description: "Comma-separated WxH list or presets (default: 390x844,1440x900)",
         },
-        maxDefects: { type: "number", description: "Max defects to include in JSON output (default: 12)" },
+        maxDefects: { type: "number", description: "Max defect entries to include in JSON output (default: 12)" },
       },
       required: ["url"],
     },
@@ -96,7 +97,7 @@ export function startMcpStdioServer(opts: McpServerOptions): () => void {
         result: {
           protocolVersion: "2024-11-05",
           capabilities: { tools: {} },
-          serverInfo: { name: "boxcheck", version: "0.1.1" },
+          serverInfo: { name: "boxcheck", version: VERSION },
         },
       });
       return;
