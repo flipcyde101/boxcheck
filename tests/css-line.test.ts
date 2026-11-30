@@ -175,7 +175,7 @@ describe("winning_css line numbers in real Chrome", () => {
         viewports: [{ width: 1440, height: 900, label: "1440x900" }, ...MOBILE],
       });
       const defects = report.viewports.flatMap((v) => v.defects);
-      // 7 on Windows and Linux, 6 on macOS: the exact count depends on the platform's fonts.
+      // 7 on Windows and Linux, 6 on the macOS CI runner, so the exact count is not pinned.
       expect(defects.length).toBeGreaterThanOrEqual(3);
 
       for (const d of defects) {
