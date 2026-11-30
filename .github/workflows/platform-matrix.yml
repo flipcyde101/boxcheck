@@ -16,11 +16,11 @@ jobs:
       matrix:
         include:
           - { os: macos-15-intel, label: macos15-intel, browsers: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome;/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge" }
-          - { os: macos-14, label: macos14-arm64, browsers: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome;/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge" }
           - { os: macos-15, label: macos15-arm64, browsers: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome;/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge" }
           - { os: macos-26, label: macos26-arm64, browsers: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome;/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge" }
           - { os: windows-11-arm, label: win11-arm64, browsers: "C:/Program Files/Google/Chrome/Application/chrome.exe;C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe" }
           - { os: ubuntu-24.04-arm, label: ubuntu2404-arm64-snap-chromium, browsers: "/snap/bin/chromium" }
+          - { os: ubuntu-24.04-arm, label: ubuntu2404-arm64-no-browser, browsers: "auto" }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -29,8 +29,8 @@ jobs:
         with:
           node-version: 24
       - name: chromium for arm64 Linux (Google Chrome has no arm64 Linux build)
-        if: matrix.os == 'ubuntu-24.04-arm'
+        if: matrix.label == 'ubuntu2404-arm64-snap-chromium'
         run: sudo snap install chromium
       - name: probe
         shell: bash
-        run: node .github/platform-probe/probe.mjs "${{ matrix.label }}" 7d29c3842898be0ab59062396649e91cb3768cce "${{ matrix.browsers }}"
+        run: node .github/platform-probe/probe.mjs "${{ matrix.label }}" 10d7537e6a88f9d2e00b052ac366f347dcd1db29 "${{ matrix.browsers }}"
