@@ -1,12 +1,62 @@
-import type { AuditReport, LayoutDefect } from "../types.js";
+import type { AuditReport, DefectKind, LayoutDefect } from "../types.js";
 
 const DEFAULT_MAX_CHARS = 1_750; // Keeps default JSON payload reliably under ~450 tokens
 
-function toCompactDefect(d: LayoutDefect): Record<string, unknown> {
+// Lower rank is more serious and is listed first, so the budget cuts the least serious entries.
+// A covered control cannot be used at all; clipped text is still readable in part.
+const SEVERITY_RANK: Record<DefectKind, number> = {
+  OCCLUDED: 0,
+  OVERLAP: 1,
+  H_OVERFLOW: 2,
+  OFF_SCREEN: 3,
+  TEXT_CLIPPED: 4,
+};
+
+interface DefectGroup {
+  /** The element with the largest measurement in the group (the earliest one on a tie). */
+  worst: LayoutDefect;
+  count: number;
+}
+
+function measurement(d: LayoutDefect): number {
+  return d.area_px ?? d.overflow_px ?? d.clipped_px ?? 0;
+}
+
+/**
+ * Single elements that hit the same kind of defect in the same viewport because of the same
+ * winning CSS rule (and, for OCCLUDED, the same blocker) share one fix, so they share one entry.
+ * Pairs (OVERLAP) and defects with no known rule are never merged.
+ */
+function groupKey(d: LayoutDefect): string | null {
+  if (!d.el || !d.winning_css) return null;
+  return JSON.stringify([d.kind, d.vp, d.winning_css, d.occluded_by ?? ""]);
+}
+
+function groupDefects(all: LayoutDefect[]): DefectGroup[] {
+  const groups: DefectGroup[] = [];
+  const byKey = new Map<string, DefectGroup>();
+  for (const d of all) {
+    const key = groupKey(d);
+    const existing = key === null ? undefined : byKey.get(key);
+    if (existing) {
+      existing.count += 1;
+      if (measurement(d) > measurement(existing.worst)) existing.worst = d;
+      continue;
+    }
+    const group: DefectGroup = { worst: d, count: 1 };
+    groups.push(group);
+    if (key !== null) byKey.set(key, group);
+  }
+  // Array.prototype.sort is stable, so detection order is kept inside one severity.
+  return groups.sort((x, y) => SEVERITY_RANK[x.worst.kind] - SEVERITY_RANK[y.worst.kind]);
+}
+
+function toCompactDefect({ worst: d, count }: DefectGroup): Record<string, unknown> {
   const out: Record<string, unknown> = { kind: d.kind, vp: d.vp };
   if (d.a) out.a = d.a;
   if (d.b) out.b = d.b;
   if (d.el) out.el = d.el;
+  if (count > 1) out.count = count;
   if (d.area_px !== undefined) out.area_px = d.area_px;
   if (d.overflow_px !== undefined) out.overflow_px = d.overflow_px;
   if (d.clipped_px !== undefined) out.clipped_px = d.clipped_px;
@@ -21,38 +71,31 @@ export function formatCompactAuditJson(
   maxChars = DEFAULT_MAX_CHARS
 ): string {
   const all = report.viewports.flatMap((v) => v.defects);
-  const capped = all.slice(0, maxDefects).map(toCompactDefect);
+  const capped = groupDefects(all).slice(0, maxDefects);
 
-  const chosen: Record<string, unknown>[] = [];
-  for (const item of capped) {
-    const candidate = [...chosen, item];
-    const remaining = all.length - candidate.length;
-    const probe: Record<string, unknown> = {
+  const build = (groups: DefectGroup[]): Record<string, unknown> => {
+    const shown = groups.reduce((sum, g) => sum + g.count, 0);
+    const payload: Record<string, unknown> = {
       url: report.url,
       durationMs: report.durationMs,
       totalDefects: report.totalDefects,
-      defects: candidate,
+      defects: groups.map(toCompactDefect),
     };
-    if (remaining > 0) probe.truncated = remaining;
-    const serialized = JSON.stringify(probe, null, 2);
+    // Defects that are not represented by any entry (a merged entry represents `count` of them).
+    if (all.length > shown) payload.truncated = all.length - shown;
+    return payload;
+  };
+
+  const chosen: DefectGroup[] = [];
+  for (const group of capped) {
+    const serialized = JSON.stringify(build([...chosen, group]), null, 2);
     if (chosen.length > 0 && serialized.length > maxChars) {
       break;
     }
-    chosen.push(item);
+    chosen.push(group);
   }
 
-  const truncated = Math.max(0, all.length - chosen.length);
-  const payload: Record<string, unknown> = {
-    url: report.url,
-    durationMs: report.durationMs,
-    totalDefects: report.totalDefects,
-    defects: chosen,
-  };
-  if (truncated > 0) {
-    payload.truncated = truncated;
-  }
-
-  return JSON.stringify(payload, null, 2);
+  return JSON.stringify(build(chosen), null, 2);
 }
 
 export function formatTerminalAudit(report: AuditReport): string {

@@ -1,6 +1,7 @@
 export const DOM_COLLECTOR_SCRIPT = `(() => {
   const SKIP_TAGS = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "META", "LINK", "HEAD", "TITLE", "BR", "HR"]);
   const INTERACTIVE_TAGS = new Set(["A", "BUTTON", "INPUT", "SELECT", "TEXTAREA", "SUMMARY"]);
+  const REPLACED_TAGS = new Set(["IMG", "VIDEO", "CANVAS", "IFRAME", "PICTURE", "OBJECT", "EMBED"]);
   const INTERACTIVE_ROLES = new Set(["button", "link", "menuitem", "tab", "checkbox", "radio", "switch", "combobox"]);
 
   function cssEscape(str) {
@@ -69,6 +70,32 @@ export const DOM_COLLECTOR_SCRIPT = `(() => {
     return parts.join(" > ");
   }
 
+  function backgroundAlpha(color) {
+    if (!color || color === "transparent") return 0;
+    const open = color.indexOf("(");
+    const close = color.lastIndexOf(")");
+    if (open < 0 || close < open) return 1;
+    const body = color.slice(open + 1, close);
+    let raw = null;
+    if (body.indexOf("/") >= 0) {
+      raw = body.split("/")[1].trim();
+    } else if (color.indexOf("rgba") === 0 || color.indexOf("hsla") === 0) {
+      raw = (body.split(",")[3] || "").trim();
+    }
+    if (raw === null) return 1;
+    const value = Number.parseFloat(raw);
+    if (!Number.isFinite(value)) return 1;
+    return raw.charAt(raw.length - 1) === "%" ? value / 100 : value;
+  }
+
+  // True when the element itself puts paint over whatever is beneath it.
+  function paintsOver(node, style) {
+    if (node instanceof SVGElement) return true;
+    if (REPLACED_TAGS.has(node.tagName)) return true;
+    if (style.backgroundImage && style.backgroundImage !== "none") return true;
+    return backgroundAlpha(style.backgroundColor) > 0.05;
+  }
+
   function directText(el) {
     let out = "";
     for (const node of el.childNodes) {
@@ -91,6 +118,9 @@ export const DOM_COLLECTOR_SCRIPT = `(() => {
   const elements = [];
   const vw = window.innerWidth;
   const vh = window.innerHeight;
+  const scroller = document.scrollingElement || document.documentElement;
+  const pageScrollUp = Math.max(0, window.scrollY);
+  const pageScrollDown = Math.max(0, scroller.scrollHeight - vh - pageScrollUp);
 
   for (const [el, id] of idMap.entries()) {
     const cs = window.getComputedStyle(el);
@@ -105,6 +135,8 @@ export const DOM_COLLECTOR_SCRIPT = `(() => {
     let effectiveOpacity = Number.parseFloat(cs.opacity || "1");
     let effectiveInert = el.hasAttribute("inert");
     let insideHorizontalScroll = false;
+    let insideFixedLayer = cs.position === "fixed";
+    let hasScrollableAncestor = false;
     let clipLeft = -Infinity;
     let clipTop = -Infinity;
     let clipRight = Infinity;
@@ -121,6 +153,10 @@ export const DOM_COLLECTOR_SCRIPT = `(() => {
       const pcs = window.getComputedStyle(p);
       const pOp = Number.parseFloat(pcs.opacity || "1");
       if (Number.isFinite(pOp)) effectiveOpacity *= pOp;
+      if (pcs.position === "fixed") insideFixedLayer = true;
+      if ((pcs.overflowY === "auto" || pcs.overflowY === "scroll") && p.tagName !== "BODY" && p.scrollHeight - p.clientHeight > 1) {
+        hasScrollableAncestor = true;
+      }
 
       if (pcs.overflowX === "auto" || pcs.overflowX === "scroll" || pcs.overflowX === "hidden" || pcs.overflowX === "clip") {
         if (p.tagName !== "BODY") {
@@ -175,6 +211,40 @@ export const DOM_COLLECTOR_SCRIPT = `(() => {
       }
     }
 
+    // Readable text (not a control): is its centre painted over by an unrelated fixed or sticky layer?
+    let coveredBySelector = null;
+    let coveredById = null;
+    let coveredCanScrollClear = false;
+    if (!interactive && hasDirectText && !clippedOut && !effectiveAriaHidden && !effectiveInert && effectiveOpacity >= 0.05 && r.width >= 8 && r.height >= 8) {
+      const cx = r.left + r.width / 2;
+      const cy = r.top + r.height / 2;
+      if (cx >= 1 && cx <= vw - 1 && cy >= 1 && cy <= vh - 1) {
+        const hit = document.elementFromPoint(cx, cy);
+        if (hit && hit !== el && !el.contains(hit) && !hit.contains(el)) {
+          let layer = null;
+          let painted = false;
+          let node = hit;
+          while (node && node.tagName !== "HTML" && node.tagName !== "BODY") {
+            const ncs = window.getComputedStyle(node);
+            if (!painted && paintsOver(node, ncs)) painted = true;
+            if (ncs.position === "fixed" || ncs.position === "sticky") {
+              layer = node;
+              break;
+            }
+            node = node.parentElement;
+          }
+          if (layer && painted && !layer.contains(el)) {
+            const lr = layer.getBoundingClientRect();
+            coveredBySelector = buildSelector(layer);
+            coveredById = idMap.get(layer) ?? null;
+            coveredCanScrollClear =
+              hasScrollableAncestor ||
+              (!insideFixedLayer && (cy - pageScrollDown < lr.top || cy + pageScrollUp > lr.bottom));
+          }
+        }
+      }
+    }
+
     const zParsed = Number.parseInt(cs.zIndex, 10);
 
     elements.push({
@@ -204,6 +274,9 @@ export const DOM_COLLECTOR_SCRIPT = `(() => {
       zIndex: Number.isFinite(zParsed) ? zParsed : 0,
       occludedBySelector,
       occludedById,
+      coveredBySelector,
+      coveredById,
+      coveredCanScrollClear,
       insideHorizontalScroll,
       clippedOut,
       inert: effectiveInert,

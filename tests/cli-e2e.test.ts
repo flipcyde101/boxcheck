@@ -4,6 +4,8 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseCliArgs } from "../src/cli.js";
+import { VERSION } from "../src/version.js";
+import { itWithBrowser } from "./helpers/browser.js";
 
 describe("CLI arg parser & end-to-end --demo execution", () => {
   const tempDirs: string[] = [];
@@ -27,7 +29,32 @@ describe("CLI arg parser & end-to-end --demo execution", () => {
     expect(() => parseCliArgs(["audit", "http://localhost:3000", "--unknown-flag"])).toThrow(/unknown/i);
   });
 
-  it("runs compiled dist/cli.js --demo --json and emits <500-token collision JSON + HTML overlay report", () => {
+  it("parses --version and -v as the version mode, in first position or after a command", () => {
+    expect(parseCliArgs(["--version"]).mode).toBe("version");
+    expect(parseCliArgs(["-v"]).mode).toBe("version");
+    expect(parseCliArgs(["audit", "http://localhost:3000", "--version"]).mode).toBe("version");
+    expect(parseCliArgs(["--demo", "-v"]).mode).toBe("version");
+  });
+
+  it("keeps the VERSION constant equal to the package.json version", () => {
+    const pkg = JSON.parse(readFileSync(resolve(process.cwd(), "package.json"), "utf8")) as { version: string };
+    expect(VERSION).toBe(pkg.version);
+  });
+
+  it("prints the bare version for dist/cli.js --version and -v, and uses it in --help", () => {
+    const cliPath = resolve(process.cwd(), "dist", "cli.js");
+    const pkg = JSON.parse(readFileSync(resolve(process.cwd(), "package.json"), "utf8")) as { version: string };
+    for (const flag of ["--version", "-v"]) {
+      const stdout = execFileSync(process.execPath, [cliPath, flag], { encoding: "utf8" });
+      expect(stdout).toBe(`${pkg.version}
+`);
+    }
+    const help = execFileSync(process.execPath, [cliPath, "--help"], { encoding: "utf8" });
+    expect(help).toContain(`boxcheck v${pkg.version} `);
+    expect(help).toContain("-v, --version");
+  });
+
+  itWithBrowser("runs compiled dist/cli.js --demo --json and emits <500-token collision JSON + HTML overlay report", () => {
     const dir = mkdtempSync(join(tmpdir(), "boxcheck-demo-"));
     tempDirs.push(dir);
     const outHtml = join(dir, "report.html");
@@ -42,7 +69,28 @@ describe("CLI arg parser & end-to-end --demo execution", () => {
     expect(parsed.totalDefects).toBeGreaterThanOrEqual(3);
     expect(parsed.defects.some((d: { kind: string }) => d.kind === "OVERLAP")).toBe(true);
     expect(parsed.defects.some((d: { kind: string }) => d.kind === "H_OVERFLOW")).toBe(true);
-    expect(stdout.length).toBeLessThan(2400);
+    // The demo page fixes its own line heights and button fonts, so every operating system reports
+    // the same seven defects. Most serious first: the covered checkout button leads, nothing is
+    // dropped, and the three clipped buttons that share one rule are one counted entry.
+    expect(parsed.totalDefects).toBe(7);
+    expect(parsed.truncated).toBeUndefined();
+    expect(parsed.defects.map((d: { kind: string }) => d.kind)).toEqual([
+      "OCCLUDED",
+      "OVERLAP",
+      "H_OVERFLOW",
+      "OFF_SCREEN",
+      "TEXT_CLIPPED",
+    ]);
+    expect(parsed.defects[0].el).toBe("button.checkout-btn");
+    expect(parsed.defects[0].occluded_by).toBe("div.cookie-banner");
+    expect(parsed.defects[0].winning_css).toMatch(/^line 115 \(\.cookie-banner \{/);
+    expect(parsed.defects[1].area_px).toBe(4536);
+    expect(parsed.defects[2].overflow_px).toBe(72);
+    expect(parsed.defects[3].overflow_px).toBe(51);
+    expect(parsed.defects[4].count).toBe(3);
+    expect(parsed.defects[4].el).toBe("div.plan-card:nth-of-type(1) > button.upgrade-btn:nth-of-type(1)");
+    if (process.platform === "win32") expect(parsed.defects[4].clipped_px).toBe(75);
+    expect(stdout.length).toBeLessThanOrEqual(1751); // 1,750 character budget plus the trailing newline
 
     expect(existsSync(outHtml)).toBe(true);
     const html = readFileSync(outHtml, "utf8");

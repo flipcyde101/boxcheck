@@ -28,10 +28,10 @@ npx boxcheck --demo --json --out ./boxcheck-report.html
 
 Spins up a built-in responsive SaaS pricing page (0 defects on `1440x900` desktop, mobile collisions on `390x844`), audits it in local headless Chrome via raw CDP, prints compact deterministic collision JSON with winning CSS rules, and writes a self-contained visual SVG/PNG overlay report to `./boxcheck-report.html`.
 
-Real output from the v0.1.0 build without `--json` (Windows 11, Node 24.19, local Chrome; the port and timing change per run). The page is a built-in fixture with deliberate mobile bugs; the measurements are real:
+Real output without `--json` (Windows 11, Node 24, local Chrome; the port and timing change per run). The page is a built-in fixture with deliberate mobile bugs; the measurements are real. The page fixes its own line heights and button fonts, so Windows, macOS and Linux report the same seven defects:
 
 ```text
-boxcheck · http://127.0.0.1:65084/ (390x844, 1440x900) · 3518ms · 7 defect(s)
+boxcheck · http://127.0.0.1:55830/ (390x844, 1440x900) · 1793ms · 7 defect(s)
   [390x844] 7 issue(s):
     • OVERLAP      button.nav-cta ∩ h1.hero-title (4536px²) | line 89 (.nav-cta { position: absolute; left: 16px; top: 52px })
     • H_OVERFLOW   div.pricing-grid (+72px) | line 102 (.pricing-grid { width: 438px; grid-template-columns: repeat(3, 136px) })
@@ -43,7 +43,12 @@ boxcheck · http://127.0.0.1:65084/ (390x844, 1440x900) · 3518ms · 7 defect(s)
   [1440x900] ✓ clean (21 elements)
 ```
 
-With `--json` the same run printed 1,662 bytes: six defects plus `"truncated": 1`, because JSON output is trimmed to stay inside a small token budget (and to at most 12 defects by default).
+With `--json` the same run printed 1,353 bytes covering all seven defects in five entries. JSON output is trimmed to stay inside a small token budget (1,750 characters, and at most 12 entries by default), so it is built to lose the least important detail first:
+
+- Entries are listed most serious first: `OCCLUDED`, `OVERLAP`, `H_OVERFLOW`, `OFF_SCREEN`, then `TEXT_CLIPPED`. When the budget runs out, `"truncated": n` says how many defects were left out, and they are the least serious ones.
+- Single elements that hit the same defect in the same viewport because of the same `winning_css` rule become one entry with a `count`. `el` and the measurement are those of the worst element. The three clipped buttons above are one entry with `"count": 3`.
+
+Line numbers in `winning_css` are file lines. For a rule in an inline `<style>` block that is the line in the HTML document as served; for a linked stylesheet it is the line in that CSS file. A `<style>` block inserted by script has no file position, so it reads `style block line N`.
 
 ## Install
 
@@ -103,7 +108,7 @@ npx boxcheck diff http://localhost:3000 --fail-on-defects
 | `H_OVERFLOW` | Page `scrollWidth > clientWidth` + protruding elements past viewport edge | Skips intentional `overflow-x: auto/scroll/hidden` containers and their scrollable children; deduplicates ancestor/descendant chains |
 | `TEXT_CLIPPED` | Text exceeds `overflow: hidden/clip` box by `>=6px` | Ignores intentional `text-overflow: ellipsis` and `-webkit-line-clamp` truncation |
 | `OFF_SCREEN` | Visible interactive element pushed `>50%` outside horizontal viewport | Ignores elements inside horizontal scroll containers, clipped/hidden/zero-opacity nodes |
-| `OCCLUDED` | `elementFromPoint(cx, cy)` hits an unrelated higher z-index blocker | Ignores self, descendants, ancestors, and elements clipped out by scroll ancestors |
+| `OCCLUDED` | A control whose centre `elementFromPoint(cx, cy)` hits an unrelated blocker, or readable text whose centre is painted over by an unrelated `fixed`/`sticky` layer | Ignores self, descendants, ancestors, and elements clipped out by scroll ancestors. For text it also ignores see-through and click-through layers, dialogs, menus, listboxes and tooltips, and text that can be scrolled clear of the layer; a covered container is not reported again when its covered child already is |
 
 Each defect is enriched via CDP `CSS.getMatchedStylesForNode` with the exact deduplicated `winning_css` rule so your coding agent fixes the root CSS line directly.
 
@@ -113,7 +118,7 @@ Each defect is enriched via CDP `CSS.getMatchedStylesForNode` with the exact ded
 
 | Feature | `boxcheck` | Playwright MCP | `agent-browser` | Chromatic / Percy |
 |---|---|---|---|---|
-| **Install & Footprint** | ~52 kB tarball, **0 runtime deps**, uses system Chrome/Edge | Heavy browser bundle | Node + browser | Paid cloud SaaS + CI |
+| **Install & Footprint** | Under 60 kB tarball, **0 runtime deps**, uses system Chrome/Edge | Heavy browser bundle | Node + browser | Paid cloud SaaS + CI |
 | **Output size per layout check** | Compact JSON capped for small agent context budgets | Large a11y trees / PNGs | Navigation-focused refs | N/A (human PR review) |
 | **Deterministic overlap / overflow / occlusion math + `winning_css`** | **Yes** | No | No | Pixel diff only |
 | **Git-committable JSON geometry baselines** | **Yes** (tiny `.json`) | No | No | Cloud PNG storage |

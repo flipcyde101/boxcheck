@@ -56,6 +56,62 @@ function installGlobalSignalHooks(): void {
   process.on("SIGTERM", () => handleSignal("SIGTERM", 143));
 }
 
+/** A readable name for the browser binary that was launched, for error messages. */
+export function browserLabel(exe: string): string {
+  const file = exe.split(/[\\/]/).pop() ?? exe;
+  const name = file.toLowerCase();
+  if (name.includes("edge")) return "Microsoft Edge";
+  if (name.includes("brave")) return "Brave";
+  if (name.includes("chromium")) return "Chromium";
+  if (name.includes("chrome")) return "Google Chrome";
+  return file;
+}
+
+function describeBrowserOutput(stderr: string): string | null {
+  const text = stderr.trim();
+  return text ? `Last output: ${text.slice(-300).trim()}` : null;
+}
+
+/**
+ * The error for a browser that exits before it reports its DevTools URL. It names the binary that
+ * was launched, how it exited and what it printed. On Windows a browser that cannot start under the
+ * current account exits without printing anything, so that case gets a hint.
+ */
+export function describeBrowserExit(info: {
+  exe: string;
+  code: number | null;
+  signal: NodeJS.Signals | null;
+  stderr: string;
+  platform?: NodeJS.Platform;
+}): string {
+  const label = browserLabel(info.exe);
+  const how =
+    info.code !== null ? `exit code ${info.code}` : info.signal ? `killed by ${info.signal}` : "no exit code";
+  const head = `${label} exited before it was ready (${how}). Binary: ${info.exe}.`;
+
+  const output = describeBrowserOutput(info.stderr);
+  if (output) return `${head} ${output}`;
+
+  const silent = `${head} It printed nothing to stderr.`;
+  if ((info.platform ?? process.platform) !== "win32") return silent;
+  if (label === "Microsoft Edge") {
+    return (
+      `${silent} Edge has been seen to exit like this when started by the Windows SYSTEM account ` +
+      "(a service, CI agent or scheduled task). Use Chrome with --chrome-path, or run boxcheck as a normal user."
+    );
+  }
+  return (
+    `${silent} On Windows this can mean the browser cannot start under the current account or session, ` +
+    "for example as SYSTEM. Try another browser with --chrome-path, or attach to a running one with --cdp-url."
+  );
+}
+
+/** The error for a browser that starts but never reports its DevTools URL. */
+export function describeBrowserStartTimeout(info: { exe: string; timeoutMs: number; stderr: string }): string {
+  const head = `Timed out after ${info.timeoutMs} ms waiting for ${browserLabel(info.exe)} to report its DevTools URL. Binary: ${info.exe}.`;
+  return `${head} ${describeBrowserOutput(info.stderr) ?? "It printed nothing to stderr."}`;
+}
+
 export function findChromeExecutable(explicitPath?: string): string | null {
   const candidates: string[] = [];
   if (explicitPath) candidates.push(explicitPath);
@@ -123,15 +179,42 @@ async function resolveExternalCdpWsUrl(cdpUrl: string, timeoutMs: number): Promi
   return data.webSocketDebuggerUrl;
 }
 
-async function removeDirWithRetry(dir: string): Promise<void> {
-  for (let attempt = 0; attempt < 15; attempt++) {
+/** How long close() keeps trying to remove the temporary profile before it gives up. */
+const PROFILE_REMOVAL_BUDGET_MS = 5_000;
+/** How long close() waits for Chrome itself to exit after it was told to (and, on Windows, force-killed). */
+const WINDOWS_EXIT_WAIT_MS = 5_000;
+
+export interface RemoveDirOptions {
+  /** Total time to keep retrying, in milliseconds. */
+  budgetMs?: number;
+  /** Removal function; replaceable so tests can simulate a locked folder. */
+  remove?: (dir: string) => void;
+}
+
+/**
+ * Removes a directory, retrying with a short growing delay while it cannot be removed. On Windows,
+ * Chrome's child processes can hold the profile folder (EBUSY, EPERM, ENOTEMPTY) for a moment after the
+ * main process exits, and for seconds on a loaded machine. Returns whether the directory is gone. The
+ * first attempt is immediate, so the usual case costs no extra time.
+ */
+export async function removeDirWithRetry(dir: string, opts: RemoveDirOptions = {}): Promise<boolean> {
+  const budgetMs = opts.budgetMs ?? PROFILE_REMOVAL_BUDGET_MS;
+  const remove = opts.remove ?? ((target: string) => rmSync(target, { recursive: true, force: true }));
+  const deadline = Date.now() + budgetMs;
+  let delayMs = 40;
+
+  for (;;) {
     try {
-      rmSync(dir, { recursive: true, force: true });
-      if (!existsSync(dir)) return;
+      remove(dir);
     } catch {
-      // Windows Chrome subprocesses can release profile locks slightly after exit
+      // Still locked: retry below until the budget runs out
     }
-    await new Promise((r) => setTimeout(r, 120));
+    if (!existsSync(dir)) return true;
+
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) return false;
+    await new Promise((r) => setTimeout(r, Math.min(delayMs, remaining)));
+    delayMs = Math.min(delayMs * 2, 320);
   }
 }
 
@@ -159,7 +242,7 @@ async function terminateProcessTree(child: ChildProcess): Promise<void> {
           killProcessTreeSync(child.pid);
         }
       }, 250);
-      giveUpTimer = setTimeout(finish, 3_000);
+      giveUpTimer = setTimeout(finish, WINDOWS_EXIT_WAIT_MS);
       return;
     }
 
@@ -247,7 +330,7 @@ export async function launchHeadlessBrowser(opts: {
       };
       const timer = setTimeout(() => {
         cleanup();
-        reject(new Error(`Timed out waiting for headless Chrome DevTools URL. Stderr: ${stderrBuf.slice(-300)}`));
+        reject(new Error(describeBrowserStartTimeout({ exe, timeoutMs, stderr: stderrBuf })));
       }, timeoutMs);
 
       const onStderr = (chunk: Buffer) => {
@@ -262,9 +345,9 @@ export async function launchHeadlessBrowser(opts: {
         cleanup();
         reject(err);
       };
-      const onExit = (code: number | null) => {
+      const onExit = (code: number | null, signal: NodeJS.Signals | null) => {
         cleanup();
-        reject(new Error(`Headless Chrome exited early (code ${code ?? "null"}): ${stderrBuf.slice(-300)}`));
+        reject(new Error(describeBrowserExit({ exe, code, signal, stderr: stderrBuf })));
       };
 
       child.stderr?.on("data", onStderr);

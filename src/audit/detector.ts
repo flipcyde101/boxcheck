@@ -35,6 +35,18 @@ function isIntentionalOverlayLayer(el: CollectedElement): boolean {
   return false;
 }
 
+/** Layers that are meant to sit on top of the page for a while: covering text under them is not a layout bug. */
+function isDialogLikeLayer(el: CollectedElement): boolean {
+  if (el.tag === "dialog") return true;
+  return (
+    el.role === "dialog" ||
+    el.role === "alertdialog" ||
+    el.role === "tooltip" ||
+    el.role === "menu" ||
+    el.role === "listbox"
+  );
+}
+
 function isAncestorOrDescendant(a: CollectedElement, b: CollectedElement): boolean {
   return a.ancestorIds.includes(b.id) || b.ancestorIds.includes(a.id);
 }
@@ -206,6 +218,7 @@ export function detectLayoutDefects(snapshot: CollectedPageSnapshot): LayoutDefe
   }
 
   // 5. OCCLUDED: interactive element whose click center is blocked by an unrelated element
+  const occludedEls: CollectedElement[] = [];
   for (const el of visible) {
     if (!el.interactive || !el.occludedBySelector) continue;
     const cx = el.rect.x + el.rect.w / 2;
@@ -219,11 +232,42 @@ export function detectLayoutDefects(snapshot: CollectedPageSnapshot): LayoutDefe
       }
     }
 
+    occludedEls.push(el);
     defects.push({
       kind: "OCCLUDED",
       vp,
       el: el.selector,
       occluded_by: el.occludedBySelector,
+      box: roundRect(el.rect),
+    });
+  }
+
+  // 6. OCCLUDED: readable text whose centre is painted over by an unrelated fixed or sticky layer and
+  //    cannot be scrolled clear of it. Controls stay on rule 5.
+  for (const el of visible) {
+    if (el.interactive || !el.coveredBySelector || el.coveredCanScrollClear) continue;
+    if (!el.hasDirectText || el.text.trim().length === 0) continue;
+    const cx = el.rect.x + el.rect.w / 2;
+    const cy = el.rect.y + el.rect.h / 2;
+    if (cx < 0 || cx > vw || cy < 0 || cy > vh) continue;
+
+    if (el.coveredById !== null && el.coveredById !== undefined) {
+      const layer = byId.get(el.coveredById);
+      if (layer) {
+        if (layer.id === el.id || isAncestorOrDescendant(el, layer)) continue;
+        if (!isVisibleCandidate(layer) || isDialogLikeLayer(layer)) continue;
+      }
+    }
+    // One report per covered subtree: a container adds nothing when its covered child (or its own
+    // container) is already reported.
+    if (occludedEls.some((rep) => isAncestorOrDescendant(el, rep))) continue;
+
+    occludedEls.push(el);
+    defects.push({
+      kind: "OCCLUDED",
+      vp,
+      el: el.selector,
+      occluded_by: el.coveredBySelector,
       box: roundRect(el.rect),
     });
   }

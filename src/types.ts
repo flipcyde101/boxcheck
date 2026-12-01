@@ -38,6 +38,11 @@ export interface CollectedElement {
   zIndex: number;
   occludedBySelector: string | null;
   occludedById: number | null;
+  /** Readable, non-interactive text only: the fixed or sticky layer painted over its centre point. */
+  coveredBySelector?: string | null;
+  coveredById?: number | null;
+  /** True when scrolling the page (or a scroll container) can move the text out from under that layer. */
+  coveredCanScrollClear?: boolean;
   insideHorizontalScroll?: boolean;
   clippedOut?: boolean;
   inert?: boolean;
