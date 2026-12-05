@@ -118,7 +118,7 @@ Each defect is enriched via CDP `CSS.getMatchedStylesForNode` with the exact ded
 
 | Feature | `boxcheck` | Playwright MCP | `agent-browser` | Chromatic / Percy |
 |---|---|---|---|---|
-| **Install & Footprint** | Under 60 kB tarball, **0 runtime deps**, uses system Chrome/Edge | Heavy browser bundle | Node + browser | Paid cloud SaaS + CI |
+| **Install & Footprint** | Under 70 kB tarball, **0 runtime deps**, uses system Chrome/Edge | Heavy browser bundle | Node + browser | Paid cloud SaaS + CI |
 | **Output size per layout check** | Compact JSON capped for small agent context budgets | Large a11y trees / PNGs | Navigation-focused refs | N/A (human PR review) |
 | **Deterministic overlap / overflow / occlusion math + `winning_css`** | **Yes** | No | No | Pixel diff only |
 | **Git-committable JSON geometry baselines** | **Yes** (tiny `.json`) | No | No | Cloud PNG storage |

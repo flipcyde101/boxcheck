@@ -4,6 +4,8 @@ All notable changes to boxcheck are recorded here. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-05
+
 ### Added
 - `boxcheck --version` and `-v` print the version. They used to fail with "Unknown command".
 - `OCCLUDED` now also covers readable text, not only controls: an element with text of its own whose centre is painted over by an unrelated `position: fixed` or `sticky` layer. In 0.1.1 a cookie banner sitting on a pricing card reported a clean page. Not reported: text that can be scrolled clear of the layer, see-through or click-through layers, dialogs, menus, listboxes and tooltips, and a container whose covered child is already reported. The built-in demo is unaffected and still reports seven defects.
@@ -20,7 +22,7 @@ All notable changes to boxcheck are recorded here. The format follows [Keep a Ch
 - Closing the browser waits longer for Chrome to exit on Windows (up to 5 s after the forced kill, was 3 s) and keeps retrying the removal of its temporary profile for up to 5 s (was 1.8 s) while the folder is still locked. On a heavily loaded machine the profile folder could be left behind.
 - The error for a browser that exits before it is ready now names the browser that was launched, its path, its exit code and the end of its output. It used to read "Headless Chrome exited early (code 1002): " with nothing after the colon, even when the browser was Edge. When the browser prints nothing on Windows, the message adds a hint: Edge has been seen to exit this way when started by the SYSTEM account. The start-up timeout message names the browser and its path too.
 - `npm test` on a machine with no browser gives one clear outcome. The tests that drive a real browser are skipped and the reason is printed once; when `CI` is set, one test fails with that reason. Before, every browser test failed separately with the same launch error.
-- README no longer understates the tarball size.
+- README states the tarball size as a ceiling the package meets (under 70 kB; this release packs to about 64 kB).
 
 ## [0.1.1] - 2026-11-30
 
@@ -44,6 +46,7 @@ First public release.
 - `boxcheck --demo`: audits a built-in page with deliberate mobile layout bugs.
 - No runtime dependencies (Node 24 WebSocket and built-ins only).
 
-[Unreleased]: https://github.com/flipcyde101/boxcheck/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/flipcyde101/boxcheck/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/flipcyde101/boxcheck/releases/tag/v0.1.2
 [0.1.1]: https://github.com/flipcyde101/boxcheck/releases/tag/v0.1.1
 [0.1.0]: https://github.com/flipcyde101/boxcheck/releases/tag/v0.1.0
