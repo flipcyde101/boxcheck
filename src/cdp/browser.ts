@@ -179,8 +179,13 @@ async function resolveExternalCdpWsUrl(cdpUrl: string, timeoutMs: number): Promi
   return data.webSocketDebuggerUrl;
 }
 
-/** How long close() keeps trying to remove the temporary profile before it gives up. */
-const PROFILE_REMOVAL_BUDGET_MS = 5_000;
+/**
+ * How long close() keeps trying to remove the temporary profile before it gives up. On Windows the
+ * children of a force-killed browser keep the folder locked after the main process is gone: up to
+ * 13.5 seconds was measured on a machine at full load. The removal returns at its first success, so
+ * the budget only costs time while the folder is still locked.
+ */
+const PROFILE_REMOVAL_BUDGET_MS = 20_000;
 /** How long close() waits for Chrome itself to exit after it was told to (and, on Windows, force-killed). */
 const WINDOWS_EXIT_WAIT_MS = 5_000;
 
@@ -194,8 +199,8 @@ export interface RemoveDirOptions {
 /**
  * Removes a directory, retrying with a short growing delay while it cannot be removed. On Windows,
  * Chrome's child processes can hold the profile folder (EBUSY, EPERM, ENOTEMPTY) for a moment after the
- * main process exits, and for seconds on a loaded machine. Returns whether the directory is gone. The
- * first attempt is immediate, so the usual case costs no extra time.
+ * main process exits, and for many seconds on a loaded machine. Returns whether the directory is gone.
+ * The first attempt is immediate, so the usual case costs no extra time.
  */
 export async function removeDirWithRetry(dir: string, opts: RemoveDirOptions = {}): Promise<boolean> {
   const budgetMs = opts.budgetMs ?? PROFILE_REMOVAL_BUDGET_MS;

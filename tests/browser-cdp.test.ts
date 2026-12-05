@@ -42,10 +42,11 @@ describeWithBrowser("raw CDP native-WebSocket browser runner & cascade attributi
     expect(browser.wsUrl).toMatch(/^ws:\/\/127\.0\.0\.1:\d+\//);
 
     // close() waits for Chrome to exit and retries the removal while Windows still holds the folder,
-    // so the profile must be gone the moment it resolves. The timeout allows for a loaded machine.
+    // so the profile must be gone the moment it resolves. The timeout allows for a machine at full
+    // load, where the start, the exit and the wait for the folder can each take many seconds.
     await browser.close();
     expect(existsSync(profileDir!)).toBe(false);
-  }, 40_000);
+  }, 90_000);
 
   it("detects real OVERLAP, H_OVERFLOW, TEXT_CLIPPED, and OCCLUDED with winning_css on a real Chrome DOM", async () => {
     const html = `<!doctype html><html><head><style>
@@ -87,7 +88,7 @@ describeWithBrowser("raw CDP native-WebSocket browser runner & cascade attributi
     expect(defects.some((d) => typeof d.winning_css === "string" && d.winning_css.length > 0)).toBe(true);
     // Real PNG screenshot captured
     expect(report.viewports[0].screenshotBase64?.length).toBeGreaterThan(100);
-  }, 20_000);
+  }, 60_000);
 });
 
 const MOBILE = [{ width: 390, height: 844, label: "390x844" }];
@@ -173,7 +174,7 @@ describeWithBrowser("winning_css line numbers in real Chrome", () => {
     expect(cssFor(report, ".clip-two")).toBe(
       "line 21 (.clip-two { width: 70px; overflow: hidden; white-space: nowrap })"
     );
-  }, 20_000);
+  }, 60_000);
 
   it("keeps the CSS file's own line for a linked stylesheet", async () => {
     const css = ["/* external */", "body { margin: 0; }", "", ".clip-ext {", "  width: 60px;", "  overflow: hidden;", "  white-space: nowrap;", "}"].join(
@@ -198,7 +199,7 @@ describeWithBrowser("winning_css line numbers in real Chrome", () => {
     expect(cssFor(report, ".clip-ext")).toBe(
       "line 4 (.clip-ext { width: 60px; overflow: hidden; white-space: nowrap })"
     );
-  }, 20_000);
+  }, 60_000);
 
   it("labels a <style> block that a script inserted instead of claiming a file line", async () => {
     const html = [
@@ -220,7 +221,7 @@ describeWithBrowser("winning_css line numbers in real Chrome", () => {
     expect(cssFor(report, ".clip-js")).toBe(
       "style block line 3 (.clip-js { width: 60px; overflow: hidden; white-space: nowrap })"
     );
-  }, 20_000);
+  }, 60_000);
 });
 
 // The launch material quotes these boxes, measurements and line numbers, so they are pinned.
@@ -309,7 +310,7 @@ describeWithBrowser("built-in demo reports the same seven phone defects on every
     } finally {
       await demo.close();
     }
-  }, 40_000);
+  }, 120_000);
 
   it("keeps every defect box when the page's fonts are swapped, so the result cannot depend on system fonts", async () => {
     const demo = await startDemoSiteServer();
@@ -340,7 +341,7 @@ describeWithBrowser("built-in demo reports the same seven phone defects on every
       expect(report.viewports[0].defects, `desktop defects with ${swap.body}`).toEqual([]);
       expect(withoutClippedAmount(report.viewports[1].defects), `phone defects with ${swap.body}`).toEqual(DEMO_PHONE_DEFECTS);
     }
-  }, 60_000);
+  }, 180_000);
 
   it("flags the Pro card text left under the cookie banner once the other phone bugs are fixed", async () => {
     // The demo page with every phone bug fixed except the banner (the fixes an agent would make for
@@ -393,7 +394,7 @@ describeWithBrowser("built-in demo reports the same seven phone defects on every
     for (const d of report.viewports[1].defects) {
       expect(d.winning_css).toMatch(/\(\.cookie-banner \{ display: block; position: fixed; left: 0px \}\)$/);
     }
-  }, 30_000);
+  }, 120_000);
 
   it("flags covered text only when a layer really hides it and it cannot be scrolled clear", async () => {
     const block = (id: string, top: number, text: string) =>
@@ -443,5 +444,5 @@ describeWithBrowser("built-in demo reports the same seven phone defects on every
     expect(shortReport.viewports[0].defects.map((d) => [d.kind, d.el, d.occluded_by])).toEqual([
       ["OCCLUDED", "p:nth-of-type(14)", "div#bar"],
     ]);
-  }, 60_000);
+  }, 180_000);
 });

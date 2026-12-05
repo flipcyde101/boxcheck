@@ -52,7 +52,8 @@ describe("CLI arg parser & end-to-end --demo execution", () => {
     const help = execFileSync(process.execPath, [cliPath, "--help"], { encoding: "utf8" });
     expect(help).toContain(`boxcheck v${pkg.version} `);
     expect(help).toContain("-v, --version");
-  });
+    // Starts Node three times, which alone can pass the default five seconds on a machine at full load
+  }, 30_000);
 
   itWithBrowser("runs compiled dist/cli.js --demo --json and emits <500-token collision JSON + HTML overlay report", () => {
     const dir = mkdtempSync(join(tmpdir(), "boxcheck-demo-"));
@@ -96,5 +97,5 @@ describe("CLI arg parser & end-to-end --demo execution", () => {
     const html = readFileSync(outHtml, "utf8");
     expect(html).toContain("<svg");
     expect(html).toContain("data:image/png;base64,");
-  }, 20_000);
+  }, 60_000);
 });
