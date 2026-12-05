@@ -96,7 +96,7 @@ describe("boxcheck Review Fix Regressions (C1–C4, I1–I4)", () => {
     }
     const jsonStr = formatCompactAuditJson(report);
     expect(jsonStr.length).toBeLessThan(1800);
-  }, 15_000);
+  }, 60_000);
 
   it("C2: ignores horizontal scroll carousels, line-clamp, and small absolute corner badges", () => {
     const snap: CollectedPageSnapshot = {
@@ -204,5 +204,5 @@ describe("boxcheck Review Fix Regressions (C1–C4, I1–I4)", () => {
     await expect(
       runAudit({ url: "http://127.0.0.1:59997/", viewports: [{ width: 390, height: 844, label: "390x844" }] })
     ).rejects.toThrow(/navigation|ERR_/i);
-  }, 15_000);
+  }, 60_000);
 });

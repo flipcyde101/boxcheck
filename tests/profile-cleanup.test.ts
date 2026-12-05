@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from "vitest";
+import { describe, it, expect, afterEach, vi } from "vitest";
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -16,6 +16,8 @@ describe("temporary Chrome profile cleanup", () => {
   const children: ChildProcess[] = [];
 
   afterEach(() => {
+    // Two tests run on fake time; a failure in one must not leave it switched on for the next
+    vi.useRealTimers();
     for (const c of children.splice(0)) {
       try {
         c.kill();
@@ -96,6 +98,49 @@ describe("temporary Chrome profile cleanup", () => {
     });
     expect(ok).toBe(true);
     expect(calls).toBe(3);
+  });
+
+  it("by default outlasts the longest lock measured after a forced kill on a machine at full load (13.5 s)", async () => {
+    // Measured on Windows at 100% CPU: the children of a force-killed Chrome kept the profile folder
+    // locked for up to 13.5 seconds after the main process had exited.
+    const dir = tempDir();
+    vi.useFakeTimers();
+    const releasedAt = Date.now() + 13_500;
+    let ok: boolean | undefined;
+    void removeDirWithRetry(dir, {
+      remove: (target) => {
+        if (Date.now() < releasedAt) throw busyError("EBUSY");
+        rmSync(target, { recursive: true, force: true });
+      },
+    }).then((result) => {
+      ok = result;
+    });
+
+    // `ok` stays undefined while the removal is still retrying
+    await vi.advanceTimersByTimeAsync(13_000);
+    expect(ok).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(ok).toBe(true);
+    expect(existsSync(dir)).toBe(false);
+  });
+
+  it("by default gives up 20 seconds after the first attempt, not sooner and not later", async () => {
+    const dir = tempDir();
+    vi.useFakeTimers();
+    let ok: boolean | undefined;
+    void removeDirWithRetry(dir, {
+      remove: () => {
+        throw busyError("EBUSY");
+      },
+    }).then((result) => {
+      ok = result;
+    });
+
+    await vi.advanceTimersByTimeAsync(19_900);
+    expect(ok).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(ok).toBe(false);
+    expect(existsSync(dir)).toBe(true);
   });
 
   it("outlasts a process that keeps the folder locked for 2.5 seconds", async () => {
