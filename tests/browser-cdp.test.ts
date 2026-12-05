@@ -2,6 +2,7 @@ import { it, expect, afterEach } from "vitest";
 import http from "node:http";
 import { existsSync } from "node:fs";
 import { findChromeExecutable, launchHeadlessBrowser } from "../src/cdp/browser.js";
+import { CdpClient } from "../src/cdp/client.js";
 import { runAudit } from "../src/audit/runner.js";
 import { describeWithBrowser } from "./helpers/browser.js";
 import { startDemoSiteServer } from "../src/demo/server.js";
@@ -40,6 +41,15 @@ describeWithBrowser("raw CDP native-WebSocket browser runner & cascade attributi
     expect(profileDir).toBeTruthy();
     expect(existsSync(profileDir!)).toBe(true);
     expect(browser.wsUrl).toMatch(/^ws:\/\/127\.0\.0\.1:\d+\//);
+
+    // Use the browser and close it the way an audit does: open a page, close it, ask the browser to
+    // exit over CDP, then close(). A browser killed in the instant it starts is a different case:
+    // its child processes are still being created and can hold the folder far longer.
+    const cdp = await CdpClient.connect(browser.wsUrl, 30_000);
+    const created = await cdp.send("Target.createTarget", { url: "about:blank" });
+    await cdp.send("Target.closeTarget", { targetId: created.targetId }).catch(() => {});
+    await cdp.send("Browser.close").catch(() => {});
+    cdp.close();
 
     // close() waits for Chrome to exit and retries the removal while Windows still holds the folder,
     // so the profile must be gone the moment it resolves. The timeout allows for a machine at full
