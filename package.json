@@ -9,14 +9,14 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/flipcyde101/boxcheck.git"
+    "url": "git+https://github.com/flipcyde101/boxcheck.git"
   },
   "homepage": "https://github.com/flipcyde101/boxcheck#readme",
   "bugs": {
     "url": "https://github.com/flipcyde101/boxcheck/issues"
   },
   "bin": {
-    "boxcheck": "./dist/cli.js"
+    "boxcheck": "dist/cli.js"
   },
   "files": [
     "dist",
