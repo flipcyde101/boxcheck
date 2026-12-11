@@ -6,9 +6,9 @@
 [![Node >=24](https://img.shields.io/badge/node-%3E%3D24.0.0-brightgreen.svg)](https://nodejs.org)
 [![Zero Dependencies](https://img.shields.io/badge/dependencies-0%20(raw%20CDP)-informational.svg)](#architecture)
 
-[![Watch the 15-second boxcheck demo](https://github.com/flipcyde101/boxcheck/releases/download/v0.1.0/boxcheck-poster.png)](https://github.com/flipcyde101/boxcheck/releases/download/v0.1.0/boxcheck-demo.mp4)
+[![Watch the Boxcheck walkthrough on YouTube](https://github.com/flipcyde101/boxcheck/releases/download/v0.1.0/boxcheck-poster.png)](https://youtu.be/Vs3uRK4E6Nw)
 
-[Watch the 15-second boxcheck demo (MP4)](https://github.com/flipcyde101/boxcheck/releases/download/v0.1.0/boxcheck-demo.mp4)
+[Watch the full walkthrough on YouTube](https://youtu.be/Vs3uRK4E6Nw) to see why the same pricing page passes at 1440 pixels and flags seven issues at 390 pixels. For a quick preview, [watch the 15-second demo (MP4)](https://github.com/flipcyde101/boxcheck/releases/download/v0.1.0/boxcheck-demo.mp4).
 
 ![boxcheck visual collision report and mobile defect breakdown](./docs/hero-collision-report.png)
 
