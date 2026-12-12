@@ -4,6 +4,10 @@ All notable changes to boxcheck are recorded here. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+### Added
+- Blocked controls show the center hit point on the screenshot and both selectors underneath. The terminal, compact JSON and MCP also report the tested coordinates. Covered text retains its existing classification.
+- Horizontal overflow findings now include the direct parent selector and its content width when available. The HTML report scales screenshots and overlays together on narrow screens.
+
 ## [0.1.2] - 2026-12-05
 
 ### Added

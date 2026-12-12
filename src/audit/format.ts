@@ -61,6 +61,9 @@ function toCompactDefect({ worst: d, count }: DefectGroup): Record<string, unkno
   if (d.overflow_px !== undefined) out.overflow_px = d.overflow_px;
   if (d.clipped_px !== undefined) out.clipped_px = d.clipped_px;
   if (d.occluded_by) out.occluded_by = d.occluded_by;
+  if (d.hit_point) out.hit_point = d.hit_point;
+  if (d.parent) out.parent = d.parent;
+  if (d.parent_content_px !== undefined) out.parent_content_px = d.parent_content_px;
   if (d.winning_css) out.winning_css = d.winning_css;
   return out;
 }
@@ -130,6 +133,11 @@ export function formatTerminalAudit(report: AuditReport): string {
                 : "";
       const css = d.winning_css ? ` | ${d.winning_css}` : "";
       lines.push(`    • ${d.kind.padEnd(12)} ${target} (${metric})${css}`);
+      if (d.hit_point) lines.push(`      Center tested at (${d.hit_point.join(", ")}) CSS px`);
+      if (d.parent) {
+        const width = d.parent_content_px === undefined ? "" : ` (${d.parent_content_px} px content width)`;
+        lines.push(`      Parent to inspect: ${d.parent}${width}`);
+      }
     }
   }
 

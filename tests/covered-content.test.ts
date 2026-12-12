@@ -155,6 +155,7 @@ describe("OCCLUDED for readable content under a fixed or sticky layer", () => {
         vp: "390x844",
         el: "button.checkout-btn",
         occluded_by: "div.cookie-banner",
+        hit_point: [119, 403.5],
         box: { x: 24, y: 383, w: 190, h: 41 },
       },
     ]);

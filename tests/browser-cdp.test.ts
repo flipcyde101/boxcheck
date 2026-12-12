@@ -58,6 +58,20 @@ describeWithBrowser("raw CDP native-WebSocket browser runner & cascade attributi
     expect(existsSync(profileDir!)).toBe(false);
   }, 90_000);
 
+  it("distinguishes a zero-width block from a boxless parent", async () => {
+    const site = await startTestSite(`<!doctype html><style>
+      body { margin: 0 } main { width: 0; height: 50px } aside { display: contents }
+      section { width: 450px; height: 40px }
+    </style><main><section id="one"></section></main><aside><section id="two"></section></aside>`);
+    servers.push(site.server);
+    const report = await runAudit({ url: site.url, viewports: [{ width: 390, height: 844, label: "390x844" }] });
+    const overflows = report.viewports[0].defects.filter(d => d.kind === "H_OVERFLOW");
+    expect(overflows.find(d => d.parent === "main")).toMatchObject({ overflow_px: 60, parent_content_px: 0 });
+    const boxless = overflows.find(d => d.parent === "aside");
+    expect(boxless).toMatchObject({ overflow_px: 60 });
+    expect(boxless).not.toHaveProperty("parent_content_px");
+  }, 60_000);
+
   it("detects real OVERLAP, H_OVERFLOW, TEXT_CLIPPED, and OCCLUDED with winning_css on a real Chrome DOM", async () => {
     const html = `<!doctype html><html><head><style>
       body { margin: 0; font-family: sans-serif; background: #111; color: #fff; }
@@ -92,6 +106,7 @@ describeWithBrowser("raw CDP native-WebSocket browser runner & cascade attributi
     const defects = report.viewports[0].defects;
     expect(defects.some((d) => d.kind === "OVERLAP")).toBe(true);
     expect(defects.some((d) => d.kind === "H_OVERFLOW")).toBe(true);
+    expect(defects.find((d) => d.kind === "H_OVERFLOW")).toMatchObject({ parent: "body", parent_content_px: 390 });
     expect(defects.some((d) => d.kind === "TEXT_CLIPPED")).toBe(true);
     expect(defects.some((d) => d.kind === "OCCLUDED")).toBe(true);
     // At least one defect has CDP winning_css populated!
@@ -251,6 +266,8 @@ const DEMO_PHONE_DEFECTS = [
   {
     kind: "H_OVERFLOW",
     el: "div.pricing-grid",
+    parent: "main.hero-section",
+    parent_content_px: 342,
     overflow_px: 72,
     box: { x: 24, y: 174, w: 438, h: 161 },
     winning_css: "line 102 (.pricing-grid { width: 438px; grid-template-columns: repeat(3, 136px) })",
@@ -263,6 +280,7 @@ const DEMO_PHONE_DEFECTS = [
     kind: "OCCLUDED",
     el: "button.checkout-btn",
     occluded_by: "div.cookie-banner",
+    hit_point: [119, 403.6875],
     box: { x: 24, y: 383, w: 190, h: 41 },
     winning_css: "line 115 (.cookie-banner { display: block; position: fixed; left: 0px })",
   },

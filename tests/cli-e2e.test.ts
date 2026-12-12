@@ -84,9 +84,14 @@ describe("CLI arg parser & end-to-end --demo execution", () => {
     ]);
     expect(parsed.defects[0].el).toBe("button.checkout-btn");
     expect(parsed.defects[0].occluded_by).toBe("div.cookie-banner");
+    const [cx, cy] = parsed.defects[0].hit_point;
+    expect(cx).toBe(119);
+    expect(cy).toBeCloseTo(403.6875, 1);
     expect(parsed.defects[0].winning_css).toMatch(/^line 115 \(\.cookie-banner \{/);
     expect(parsed.defects[1].area_px).toBe(4536);
     expect(parsed.defects[2].overflow_px).toBe(72);
+    expect(parsed.defects[2].parent).toBe("main.hero-section");
+    expect(parsed.defects[2].parent_content_px).toBe(342);
     expect(parsed.defects[3].overflow_px).toBe(51);
     expect(parsed.defects[4].count).toBe(3);
     expect(parsed.defects[4].el).toBe("div.plan-card:nth-of-type(1) > button.upgrade-btn:nth-of-type(1)");
@@ -97,5 +102,10 @@ describe("CLI arg parser & end-to-end --demo execution", () => {
     const html = readFileSync(outHtml, "utf8");
     expect(html).toContain("<svg");
     expect(html).toContain("data:image/png;base64,");
+    expect(html).toContain(`cx="${cx}" cy="${cy}"`);
+    expect(html).toContain("Target</dt><dd><code>button.checkout-btn</code>");
+    expect(html).toContain("Hit</dt><dd><code>div.cookie-banner</code>");
+    expect(html).toContain("Parent to inspect</dt><dd><code>main.hero-section</code>");
+    expect(html).toContain("342 px content width");
   }, 60_000);
 });

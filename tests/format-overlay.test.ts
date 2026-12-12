@@ -36,6 +36,32 @@ function makeSampleReport(defectCount = 2): AuditReport {
 }
 
 describe("compact <500-token formatter & collision overlay HTML", () => {
+  it("escapes the review details and keeps control markers above all boxes", () => {
+    const report = makeSampleReport(2);
+    const vp = report.viewports[0];
+    vp.defects[0] = { kind: "OCCLUDED", vp: vp.vp, el: "button<unsafe>", occluded_by: "div&banner", hit_point: [40.5, 22] };
+    vp.defects[1].parent = "main<unsafe>";
+    vp.defects[1].parent_content_px = 0;
+    const html = renderCollisionOverlayHtml(report);
+    expect(html).not.toContain("<unsafe>");
+    expect(html).toContain("button&lt;unsafe&gt;</code>");
+    expect(html).toContain("div&amp;banner</code>");
+    expect(html).toContain("main&lt;unsafe&gt;</code>");
+    expect(html).toContain("0 px content width");
+    expect(html.indexOf('<circle cx="40.5" cy="22"')).toBeGreaterThan(html.lastIndexOf("<rect"));
+    expect(html.indexOf("#1 Blocked center")).toBeGreaterThan(html.indexOf("</svg>"));
+    expect(html).toContain("#2 Horizontal overflow");
+    expect(formatTerminalAudit(report)).toContain("Parent to inspect: main<unsafe> (0 px content width)");
+    expect(formatTerminalAudit(report)).toContain("Center tested at (40.5, 22) CSS px");
+    delete vp.defects[0].hit_point;
+    delete vp.defects[1].parent_content_px;
+    const legacy = renderCollisionOverlayHtml(report);
+    expect(legacy).not.toContain("<circle");
+    expect(legacy).not.toContain("Blocked center");
+    expect(legacy).not.toContain("content width");
+    expect(formatTerminalAudit(report)).not.toContain("content width");
+  });
+
   it("keeps compact JSON output tightly bounded under ~500 tokens even with 40 defects", () => {
     const jsonStr = formatCompactAuditJson(makeSampleReport(40), 10);
     const parsed = JSON.parse(jsonStr);

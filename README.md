@@ -16,7 +16,16 @@
 
 A coding agent changes your CSS and says the page looks good. It cannot actually see the page. Screenshots cost thousands of tokens each and vision models still miss a button that is 4 pixels off screen or a cookie banner sitting on top of the checkout button.
 
-boxcheck gives the agent measurements instead of pictures. It loads the page in local headless Chrome, measures every element's box at each viewport, and returns a short JSON list of real layout defects (overlaps, horizontal overflow, clipped text, off-screen and covered elements) together with the CSS rule responsible for each one.
+boxcheck loads the page in local headless Chrome, measures element boxes at each viewport, and returns a short JSON list of suspected layout defects with CSS rules to inspect.
+
+### Reading the report from source
+
+The following annotations are in the source build. The published 0.1.2 demo shown in the video predates them.
+
+- **Blocked controls.** A dot marks the exact center tested with `elementFromPoint`. Under the screenshot, **Target** identifies the control and **Hit** identifies the element on top. In the demo, `button.checkout-btn` hits `div.cookie-banner`. This checks one point without clicking. Covered text has no control marker.
+- **Horizontal overflow.** The report pairs the overflowing element with its direct DOM parent. In the demo, `div.pricing-grid` starts at 24 px and spans 438 px. Its right edge is 72 px beyond the 390 px viewport. The parent `main.hero-section` has 342 px of content width. Inspect both selectors before attributing the cause.
+
+The terminal shows this context too. Compact JSON and MCP include `hit_point` as viewport coordinates `[x, y]` in CSS pixels for blocked controls. For overflow, `parent` is the selector when available and `parent_content_px` is the rounded client width minus horizontal padding when measurable. Document-only findings have no parent. Grouped entries describe the displayed element.
 
 ---
 
@@ -28,7 +37,7 @@ npx boxcheck --demo --json --out ./boxcheck-report.html
 
 Spins up a built-in responsive SaaS pricing page (0 defects on `1440x900` desktop, mobile collisions on `390x844`), audits it in local headless Chrome via raw CDP, prints compact deterministic collision JSON with winning CSS rules, and writes a self-contained visual SVG/PNG overlay report to `./boxcheck-report.html`.
 
-Real output without `--json` (Windows 11, Node 24, local Chrome; the port and timing change per run). The page is a built-in fixture with deliberate mobile bugs; the measurements are real. The page fixes its own line heights and button fonts, so Windows, macOS and Linux report the same seven defects:
+Recorded 0.1.2 output without `--json` on Windows 11 with Node 24 and local Chrome. The built-in fixture has deliberate mobile bugs. The page fixes its own line heights and button fonts so Windows, macOS and Linux report the same seven defects.
 
 ```text
 boxcheck · http://127.0.0.1:55830/ (390x844, 1440x900) · 1793ms · 7 defect(s)

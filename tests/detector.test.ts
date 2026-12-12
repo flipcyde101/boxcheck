@@ -43,6 +43,34 @@ function makeSnapshot(elements: CollectedElement[], docScrollWidth = 390): Colle
 }
 
 describe("detectLayoutDefects & False-Positive Shield (Review Focus #1)", () => {
+  it("keeps subpixel hit coordinates even when the annotation box rounds", () => {
+    const button = makeEl({ id: 1, selector: "button.pay", interactive: true,
+      rect: { x: 7.25, y: 10.125, w: 61.5, h: 20.5 }, occludedBySelector: "div.cover" });
+    expect(detectLayoutDefects(makeSnapshot([button]))).toMatchObject([
+      { kind: "OCCLUDED", hit_point: [38, 20.375] },
+    ]);
+  });
+
+  it("uses the measured parent even when it is not a defect candidate", () => {
+    const parent = makeEl({ id: 7, selector: "main.shell", pointerEvents: "none",
+      clientWidth: 390, paddingLeft: 12.5, paddingRight: 25.5 });
+    const child = makeEl({ id: 8, parentId: 7, ancestorIds: [7], selector: "section.grid",
+      rect: { x: 12.5, y: 0, w: 420, h: 80 } });
+    const overflow = (elements: CollectedElement[]) =>
+      detectLayoutDefects(makeSnapshot(elements, 433)).find(d => d.kind === "H_OVERFLOW");
+    expect(overflow([parent, child])).toMatchObject({ el: "section.grid", parent: "main.shell", parent_content_px: 352 });
+    const zero = overflow([{ ...parent, clientWidth: 0, paddingLeft: 0, paddingRight: 0 }, child]);
+    expect(zero?.parent_content_px).toBe(0);
+    const boxless = overflow([{ ...parent, clientWidth: 0, paddingLeft: undefined, paddingRight: undefined }, child]);
+    expect(boxless?.parent).toBe("main.shell");
+    expect(boxless).not.toHaveProperty("parent_content_px");
+    const fallbackParent = { selector: "body", clientWidth: 390, paddingLeft: 16, paddingRight: 8 };
+    expect(overflow([{ ...child, parentId: null, fallbackParent }])).toMatchObject({ parent: "body", parent_content_px: 366 });
+    expect(overflow([child])).not.toHaveProperty("parent");
+    expect(overflow([])).toMatchObject({ el: "document.documentElement" });
+    expect(overflow([])).not.toHaveProperty("parent");
+  });
+
   it("detects sibling OVERLAP, H_OVERFLOW, TEXT_CLIPPED, OFF_SCREEN, and OCCLUDED accurately", () => {
     const snap = makeSnapshot(
       [

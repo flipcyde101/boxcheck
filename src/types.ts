@@ -24,6 +24,10 @@ export interface CollectedElement {
   rect: Rect;
   scrollWidth: number;
   clientWidth: number;
+  paddingLeft?: number;
+  paddingRight?: number;
+  /** The body and boxless parents may have no collected element. */
+  fallbackParent?: Pick<CollectedElement, "selector" | "clientWidth" | "paddingLeft" | "paddingRight">;
   scrollHeight: number;
   clientHeight: number;
   overflowX: string;
@@ -74,6 +78,11 @@ export interface LayoutDefect {
   overflow_px?: number;
   clipped_px?: number;
   occluded_by?: string;
+  /** Control center passed to elementFromPoint, in viewport CSS pixels. */
+  hit_point?: [number, number];
+  /** Direct DOM parent for inspection. This does not attribute causality. */
+  parent?: string;
+  parent_content_px?: number;
   box?: Rect;
   box_b?: Rect;
   winning_css?: string;

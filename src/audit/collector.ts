@@ -116,6 +116,20 @@ export const DOM_COLLECTOR_SCRIPT = `(() => {
   }
 
   const elements = [];
+  const measured = new Set();
+  const fallbackParents = new Map();
+  function horizontalMetrics(el, cs) {
+    // Inline and boxless nodes also return zero from clientWidth.
+    const clientWidth = el.clientWidth;
+    if (clientWidth === 0 && (cs.display === "inline" || el.getClientRects().length === 0)) {
+      return { clientWidth };
+    }
+    return {
+      clientWidth,
+      paddingLeft: Number.parseFloat(cs.paddingLeft),
+      paddingRight: Number.parseFloat(cs.paddingRight),
+    };
+  }
   const vw = window.innerWidth;
   const vh = window.innerHeight;
   const scroller = document.scrollingElement || document.documentElement;
@@ -130,7 +144,15 @@ export const DOM_COLLECTOR_SCRIPT = `(() => {
 
     const ancestorIds = [];
     let p = el.parentElement;
-    let parentId = null;
+    const parentId = idMap.get(p) ?? null;
+    // Body and display:contents parents need context without becoming defect candidates.
+    if (p && !measured.has(p) && !fallbackParents.has(p)) {
+      fallbackParents.set(p, {
+        selector: p === document.body ? "body" : buildSelector(p),
+        ...horizontalMetrics(p, window.getComputedStyle(p)),
+      });
+    }
+    const fallbackParent = fallbackParents.get(p);
     let effectiveAriaHidden = el.getAttribute("aria-hidden") === "true";
     let effectiveOpacity = Number.parseFloat(cs.opacity || "1");
     let effectiveInert = el.hasAttribute("inert");
@@ -145,7 +167,6 @@ export const DOM_COLLECTOR_SCRIPT = `(() => {
     while (p && p.tagName !== "HTML") {
       const pid = idMap.get(p);
       if (pid !== undefined) {
-        if (parentId === null) parentId = pid;
         ancestorIds.push(pid);
       }
       if (p.getAttribute("aria-hidden") === "true") effectiveAriaHidden = true;
@@ -247,9 +268,11 @@ export const DOM_COLLECTOR_SCRIPT = `(() => {
 
     const zParsed = Number.parseInt(cs.zIndex, 10);
 
+    measured.add(el);
     elements.push({
       id,
       parentId,
+      fallbackParent,
       ancestorIds,
       selector: buildSelector(el),
       tag: el.tagName.toLowerCase(),
@@ -259,7 +282,7 @@ export const DOM_COLLECTOR_SCRIPT = `(() => {
       hasDirectText,
       rect: { x: r.left, y: r.top, w: r.width, h: r.height },
       scrollWidth: el.scrollWidth,
-      clientWidth: el.clientWidth,
+      ...horizontalMetrics(el, cs),
       scrollHeight: el.scrollHeight,
       clientHeight: el.clientHeight,
       overflowX: cs.overflowX,

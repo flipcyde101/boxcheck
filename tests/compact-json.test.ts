@@ -37,6 +37,8 @@ function demoDefects(): LayoutDefect[] {
       kind: "H_OVERFLOW",
       vp: "390x844",
       el: "div.pricing-grid",
+      parent: "main.hero-section",
+      parent_content_px: 342,
       overflow_px: 72,
       winning_css: "line 102 (.pricing-grid { width: 438px; grid-template-columns: repeat(3, 136px) })",
     },
@@ -49,6 +51,7 @@ function demoDefects(): LayoutDefect[] {
       vp: "390x844",
       el: "button.checkout-btn",
       occluded_by: "div.cookie-banner",
+      hit_point: [119, 403.6875],
       winning_css: "line 115 (.cookie-banner { display: block; position: fixed; left: 0px })",
     },
   ];
@@ -73,8 +76,10 @@ describe("compact JSON keeps the most serious defects inside the token budget", 
       vp: "390x844",
       el: "button.checkout-btn",
       occluded_by: "div.cookie-banner",
+      hit_point: [119, 403.6875],
       winning_css: "line 115 (.cookie-banner { display: block; position: fixed; left: 0px })",
     });
+    expect(parsed.defects[2]).toMatchObject({ parent: "main.hero-section", parent_content_px: 342 });
     expect(jsonStr.length).toBeLessThanOrEqual(1750);
   });
 

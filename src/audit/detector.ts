@@ -147,10 +147,17 @@ export function detectLayoutDefects(snapshot: CollectedPageSnapshot): LayoutDefe
       if (overflowPx < MIN_OVERFLOW_PX) continue;
 
       reportedOverflowEls.push(el);
+      const parent = el.fallbackParent ?? (el.parentId === null ? undefined : byId.get(el.parentId));
+      // clientWidth excludes borders and scrollbars but includes horizontal padding.
+      const contentWidth = parent && parent.paddingLeft != null && parent.paddingRight != null
+        ? Math.max(0, Math.round(parent.clientWidth - parent.paddingLeft - parent.paddingRight))
+        : undefined;
       defects.push({
         kind: "H_OVERFLOW",
         vp,
         el: el.selector,
+        ...(parent && { parent: parent.selector }),
+        ...(contentWidth !== undefined && { parent_content_px: contentWidth }),
         overflow_px: overflowPx,
         box: roundRect(el.rect),
       });
@@ -238,6 +245,7 @@ export function detectLayoutDefects(snapshot: CollectedPageSnapshot): LayoutDefe
       vp,
       el: el.selector,
       occluded_by: el.occludedBySelector,
+      hit_point: [cx, cy],
       box: roundRect(el.rect),
     });
   }
