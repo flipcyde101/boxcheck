@@ -1,8 +1,10 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import { parseCliArgs } from "../src/cli.js";
+import { domCollectorScript } from "../src/audit/collector.js";
 import { checkId, diagnoseOcclusion } from "../src/audit/diagnostics.js";
 import { detectLayoutDefects } from "../src/audit/detector.js";
 import { formatCompactAuditJson, formatTerminalAudit } from "../src/audit/format.js";
@@ -39,6 +41,82 @@ const prior: CheckReference = {
 const observed = (el: CollectedElement) => matchChecks(snapshot(el), detectLayoutDefects(snapshot(el)), [prior]);
 
 describe("opt-in visual diagnostics", () => {
+  it("collects the same blocked control by default and with false, adding hit evidence only on opt-in", () => {
+    // Run the actual page script against two sibling elements, without starting Chromium.
+    const node = (tagName: string, id: string, { x, y, w, h }: HitNode["box"]) => ({
+      tagName, id, childNodes: [], children: [], clientWidth: w, scrollWidth: w, clientHeight: h, scrollHeight: h,
+      getBoundingClientRect: () => ({ left: x, top: y, right: x + w, bottom: y + h, width: w, height: h }),
+      getAttribute: () => null, hasAttribute: () => false, contains: () => false,
+    });
+    const button = node("BUTTON", "go", rect);
+    const mask = node("SPAN", "mask", blocker.box);
+    const nodes = [button, mask];
+    const collect = (script: string) => {
+      const page = runInNewContext(script, {
+        SVGElement: class {},
+        window: {
+          innerWidth: viewport.width, innerHeight: viewport.height, scrollY: 0, location: { href: "http://localhost/" },
+          getComputedStyle: () => ({
+            ...blocker.css, visibility: "visible", opacity: "1", transform: "none",
+            overflowX: "visible", overflowY: "visible", getPropertyValue: () => "",
+          }),
+        },
+        document: {
+          documentElement: { scrollWidth: viewport.width, clientWidth: viewport.width, scrollHeight: viewport.height },
+          querySelectorAll: (sel: string) => sel === "body *" ? nodes :
+            nodes.filter((n) => sel === `${n.tagName.toLowerCase()}#${n.id}`),
+          elementFromPoint: () => mask,
+          elementsFromPoint: () => [mask, button],
+        },
+      }) as Omit<CollectedPageSnapshot, "viewport">;
+      return detectLayoutDefects({ ...page, viewport });
+    };
+    const expected = { kind: "OCCLUDED", vp, el: target.selector, occluded_by: blocker.selector, box: { ...rect, y: 100 } };
+    expect(collect(domCollectorScript())).toEqual([expected]);
+    expect(collect(domCollectorScript(false))).toEqual([expected]);
+    expect(collect(domCollectorScript(true))).toMatchObject([{
+      ...expected, diagnostic: { probe: "click", point, target: rect, blocker, in_stack: true },
+    }]);
+  });
+
+  it("requires an unrelated blocker before diagnosing a hit", () => {
+    const clear = { ...target, occludedBySelector: null };
+    expect(diagnoseOcclusion({ ...clear, hitTest: undefined }, vp)).toBeUndefined();
+    // A hit on a containing element is off target but has no unrelated blocker.
+    expect(diagnoseOcclusion({ ...clear, hitTest: {
+      probe: "click", point, hit: "div#container", onTarget: false,
+    } }, vp)).toBeUndefined();
+    expect(diagnoseOcclusion({ ...clear, hitTest: {
+      probe: "click", point, hit: "span#icon", onTarget: true,
+    } }, vp)).toBeUndefined();
+  });
+
+  it("keeps measured positioning evidence when the hit stack misses the target without a clipping ancestor", () => {
+    const diagnostic = diagnoseOcclusion({ ...target, hitTest: { ...target.hitTest!, inStack: false } }, vp);
+    expect(diagnostic).toMatchObject({
+      in_stack: false, blocker, parent, constraint: { source: "parent", property: "position", value: "fixed" },
+    });
+    expect(diagnostic?.clip).toBeUndefined();
+  });
+
+  // The button center is (95, 120.75). A short ancestor ends at y=114 and still shows part of the button.
+  it.each([
+    { where: "at the excluded right edge", left: 35, height: 70, overflowX: "hidden", axis: "x" },
+    { where: "just outside the left edge", left: 95.25, height: 70, overflowX: "hidden", axis: "x" },
+    { where: "at the included left edge below the box", left: 95, height: 34, overflowX: "hidden", axis: "y" },
+    { where: "inside the horizontal span below the box", left: 55, height: 34, overflowX: "hidden", axis: "y" },
+    { where: "outside both axes with only vertical clipping", left: 30, height: 34, overflowX: undefined, axis: "y" },
+  ])("attributes the clipping axis $where", ({ left, height, overflowX, axis }) => {
+    const clip: HitNode = {
+      selector: "div#panel", box: { x: left, y: 80, w: 60, h: height },
+      css: { ...blocker.css, overflowX, overflowY: overflowX ? "auto" : "clip" },
+    };
+    const diagnostic = diagnoseOcclusion({ ...target, hitTest: { ...target.hitTest!, inStack: false, clip } }, vp);
+    expect(diagnostic?.constraint).toEqual({
+      source: "clip", property: `overflow-${axis}`, value: axis === "x" ? "hidden" : clip.css.overflowY,
+    });
+  });
+
   it("keeps defaults quiet and rejects ambiguous CLI combinations", () => {
     expect(parseCliArgs(["--demo"]).diagnostics).toBeUndefined();
     expect(parseCliArgs(["audit", "http://localhost/", "--diagnostics"]).images).toBeUndefined();
