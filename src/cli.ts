@@ -19,6 +19,10 @@ export interface ParsedCliArgs {
   cdpUrl?: string;
   chromePath?: string;
   outHtml?: string;
+  diagnostics?: boolean;
+  images?: string;
+  compare?: string;
+  overlay?: "blocked" | "repaired";
   json: boolean;
   failOnDefects: boolean;
   thresholdPx: number;
@@ -39,6 +43,10 @@ Options:
   --vp <list>                       Viewports (default: 390x844,1440x900 or mobile,desktop)
   --json                            Output compact <500-token JSON
   --out <file.html>                 Write visual SVG/PNG collision overlay HTML report
+  --diagnostics                     Explain OCCLUDED hits and CSS constraints (audit or --demo)
+  --images <dir>                    Save annotated PNGs and manifest.json in a new or empty directory
+  --compare <prior-dir>             Recheck prior image targets using --images for the new run
+  --overlay <blocked|repaired>      Use the offline overlay fixture with --demo
   --fail-on-defects                 Exit code 1 if any layout defect or diff is detected
   --threshold <px>                  Pixel threshold for \`diff\` (default: 2)
   --max-defects <n>                 Max defect entries in JSON output (default: 12, also capped at 1,750 characters)
@@ -97,6 +105,17 @@ export function parseCliArgs(argv: string[]): ParsedCliArgs {
       parsed.json = true;
     } else if (arg === "--fail-on-defects") {
       parsed.failOnDefects = true;
+    } else if (arg === "--diagnostics") {
+      parsed.diagnostics = true;
+    } else if (arg === "--images") {
+      parsed.images = requireValue(argv, i++, arg);
+      parsed.diagnostics = true;
+    } else if (arg === "--compare") {
+      parsed.compare = requireValue(argv, i++, arg);
+    } else if (arg === "--overlay") {
+      const state = requireValue(argv, i++, arg);
+      if (state !== "blocked" && state !== "repaired") throw new Error("--overlay must be blocked or repaired.");
+      parsed.overlay = state;
     } else if (arg === "--vp") {
       parsed.viewports = parseViewports(requireValue(argv, i, "--vp"));
       i++;
@@ -126,7 +145,40 @@ export function parseCliArgs(argv: string[]): ParsedCliArgs {
     }
   }
 
+  if (parsed.overlay && parsed.mode !== "demo") throw new Error("--overlay requires --demo.");
+  if (parsed.compare && !parsed.images) throw new Error("--compare requires --images <new-dir>.");
+  if (parsed.diagnostics && parsed.mode !== "audit" && parsed.mode !== "demo") {
+    throw new Error("Visual diagnostics require audit or --demo.");
+  }
+  if (parsed.outHtml && parsed.images && [parsed.images, parsed.compare].some((dir) =>
+    dir && resolve(dir).toLowerCase() === dirname(resolve(parsed.outHtml!)).toLowerCase())) {
+    throw new Error("Choose an --out path outside the image directories.");
+  }
   return parsed;
+}
+
+async function audit(url: string, args: ParsedCliArgs): Promise<void> {
+  const report = await runAudit({
+    url,
+    viewports: args.viewports,
+    cdpUrl: args.cdpUrl,
+    chromePath: args.chromePath,
+    captureScreenshots: Boolean(args.outHtml),
+    diagnostics: args.diagnostics,
+    images: args.images ? { directory: args.images, compare: args.compare, limit: args.maxDefects } : undefined,
+  });
+  if (args.outHtml) {
+    const target = resolve(args.outHtml);
+    mkdirSync(dirname(target), { recursive: true });
+    writeFileSync(target, renderCollisionOverlayHtml(report), "utf8");
+    if (!args.json) console.error(`[boxcheck] Visual collision report saved -> ${target}`);
+  }
+  if (args.images && !args.json) {
+    console.error(`[boxcheck] Visual checks saved -> ${resolve(args.images, "manifest.json")}`);
+  }
+  console.log(args.json ? formatCompactAuditJson(report, args.maxDefects) : formatTerminalAudit(report));
+  const incomplete = report.visual?.checks.some((c) => c.status === "unverified") || report.visual?.truncated;
+  if (args.failOnDefects && (report.totalDefects > 0 || incomplete)) process.exitCode = 1;
 }
 
 async function main(): Promise<void> {
@@ -150,27 +202,9 @@ async function main(): Promise<void> {
   }
 
   if (args.mode === "demo") {
-    const demo = await startDemoSiteServer();
+    const demo = await startDemoSiteServer(args.overlay);
     try {
-      const report = await runAudit({
-        url: demo.url,
-        viewports: args.viewports,
-        cdpUrl: args.cdpUrl,
-        chromePath: args.chromePath,
-        captureScreenshots: Boolean(args.outHtml),
-      });
-      if (args.outHtml) {
-        const target = resolve(args.outHtml);
-        mkdirSync(dirname(target), { recursive: true });
-        writeFileSync(target, renderCollisionOverlayHtml(report), "utf8");
-        if (!args.json) {
-          console.error(`[boxcheck] Visual collision report saved -> ${target}`);
-        }
-      }
-      console.log(args.json ? formatCompactAuditJson(report, args.maxDefects) : formatTerminalAudit(report));
-      if (args.failOnDefects && report.totalDefects > 0) {
-        process.exitCode = 1;
-      }
+      await audit(demo.url, args);
     } finally {
       await demo.close();
     }
@@ -183,25 +217,7 @@ async function main(): Promise<void> {
   const validUrl = validateHttpUrl(args.url);
 
   if (args.mode === "audit") {
-    const report = await runAudit({
-      url: validUrl,
-      viewports: args.viewports,
-      cdpUrl: args.cdpUrl,
-      chromePath: args.chromePath,
-      captureScreenshots: Boolean(args.outHtml),
-    });
-    if (args.outHtml) {
-      const target = resolve(args.outHtml);
-      mkdirSync(dirname(target), { recursive: true });
-      writeFileSync(target, renderCollisionOverlayHtml(report), "utf8");
-      if (!args.json) {
-        console.error(`[boxcheck] Visual collision report saved -> ${target}`);
-      }
-    }
-    console.log(args.json ? formatCompactAuditJson(report, args.maxDefects) : formatTerminalAudit(report));
-    if (args.failOnDefects && report.totalDefects > 0) {
-      process.exitCode = 1;
-    }
+    await audit(validUrl, args);
     return;
   }
 

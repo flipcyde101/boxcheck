@@ -1,14 +1,6 @@
-import type { AuditReport, DefectKind, ViewportAuditResult } from "../types.js";
+import type { AuditReport, DefectKind, ViewportAuditResult, VisualCheck } from "../types.js";
 import { formatCompactAuditJson } from "../audit/format.js";
-
-function escHtml(s: string): string {
-  return s
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
+import { captionStyles, escHtml, evidenceCaption, pointMarkers } from "./annotations.js";
 
 const DEFECT_COLORS: Record<DefectKind, string> = {
   OVERLAP: "#f85149",
@@ -18,9 +10,14 @@ const DEFECT_COLORS: Record<DefectKind, string> = {
   OCCLUDED: "#ff4d94",
 };
 
-function renderViewportCard(vp: ViewportAuditResult): string {
+function renderViewportCard(vp: ViewportAuditResult, checks: VisualCheck[]): string {
+  const captions: string[] = [];
   const rectsSvg = vp.defects
     .flatMap((d, idx) => {
+      if (d.diagnostic && d.el) {
+        captions.push(evidenceCaption(d.el, d.diagnostic));
+        return [pointMarkers(d.diagnostic, d.diagnostic)];
+      }
       const color = DEFECT_COLORS[d.kind] ?? "#f85149";
       const shapes: string[] = [];
       if (d.box) {
@@ -39,6 +36,12 @@ function renderViewportCard(vp: ViewportAuditResult): string {
       return shapes;
     })
     .join("\n");
+  const rechecks: string[] = [];
+  for (const check of checks) {
+    if (check.vp !== vp.vp || check.status !== "clear") continue;
+    captions.push(evidenceCaption(check.el, check));
+    rechecks.push(pointMarkers(check));
+  }
 
   const imgTag = vp.screenshotBase64
     ? `<img src="data:image/png;base64,${vp.screenshotBase64}" width="${vp.width}" height="${vp.height}" alt="${escHtml(vp.vp)} screenshot" />`
@@ -52,16 +55,18 @@ function renderViewportCard(vp: ViewportAuditResult): string {
       </div>
       <div class="stage" style="width:${vp.width}px;height:${vp.height}px">
         ${imgTag}
-        <svg viewBox="0 0 ${vp.width} ${vp.height}" width="${vp.width}" height="${vp.height}" xmlns="http://www.w3.org/2000/svg">
+        <svg aria-hidden="true" viewBox="0 0 ${vp.width} ${vp.height}" width="${vp.width}" height="${vp.height}" xmlns="http://www.w3.org/2000/svg">
           ${rectsSvg}
+          ${rechecks.join("")}
         </svg>
       </div>
+      ${captions.length ? `<div style="width:${vp.width}px">${captions.join("")}</div>` : ""}
     </section>`;
 }
 
 export function renderCollisionOverlayHtml(report: AuditReport): string {
   const compactJson = formatCompactAuditJson(report, 12);
-  const cards = report.viewports.map(renderViewportCard).join("\n");
+  const cards = report.viewports.map((vp) => renderViewportCard(vp, report.visual?.checks ?? [])).join("\n");
 
   return `<!doctype html>
 <html lang="en">
@@ -89,6 +94,7 @@ export function renderCollisionOverlayHtml(report: AuditReport): string {
     .json-panel { background:var(--panel); border:1px solid var(--border); border-radius:10px; overflow:hidden; min-width:340px; }
     .json-panel h2 { margin:0; padding:10px 14px; font-size:13px; background:#161f2c; border-bottom:1px solid var(--border); font-family:ui-monospace,monospace; }
     pre { margin:0; padding:14px; font-family:ui-monospace,monospace; font-size:12px; line-height:1.5; color:#79c0ff; white-space:pre-wrap; word-break:break-word; }
+    ${captionStyles}
   </style>
 </head>
 <body>

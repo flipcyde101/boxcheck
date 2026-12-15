@@ -175,11 +175,57 @@ const DEMO_HTML = `<!doctype html>
 </body>
 </html>`;
 
-export function startDemoSiteServer(): Promise<{ url: string; close: () => Promise<void> }> {
+// The same fixed notice in two positions. The repaired layout also moves the button
+// so a stale marker copied from the first screenshot is easy to spot.
+function overlayDemo(state: "blocked" | "repaired"): string {
+  return `<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Studio export | Boxcheck fixture</title>
+<style>
+  * { box-sizing:border-box }
+  body { margin:0; background:#f2f4f5; color:#182536; font:15px/1.4 system-ui,sans-serif }
+  main { position:relative; margin:22px auto 0; width:min(420px, calc(100% - 40px)) }
+  header { display:flex; justify-content:space-between; align-items:center; color:#495d70; font-size:13px }
+  b { color:#182536; letter-spacing:.15em; font-size:12px }
+  h1 { font-size:27px; margin:16px 0; letter-spacing:-.03em }
+  svg { display:block; border-radius:12px; width:100%; height:130px }
+  p { margin:12px 0; color:#42556b; font-size:14px }
+  button { position:absolute; top:274.25px; width:100%; height:53px; border:0; border-radius:10px;
+    padding:0 18px; text-align:left; background:#194ac6; color:white; font:600 16px system-ui,sans-serif }
+  button::after { content:"↓"; float:right }
+  aside { position:fixed; top:288px; left:calc(50% - 32px); z-index:40; padding:8px;
+    width:min(196px, calc(50% + 16px)); background:#302347; border-radius:12px; box-shadow:0 5px 18px #10142d30 }
+  #message { height:52px; display:flex; align-items:center; padding-left:48px;
+    border-radius:6px; color:white; background:#4d396a; font-weight:600 }
+  #message span { pointer-events:none }
+  .repaired button { top:288.25px }
+  .repaired aside { top:376px }
+</style>
+<body class="${state}">
+  <main>
+    <header><b>STUDIO</b><span>Artwork 01</span></header>
+    <h1>Export artwork</h1>
+    <svg viewBox="0 0 350 130" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Sunset over blue hills">
+      <path fill="#ffd8ae" d="M0 0h350v130H0z"/>
+      <circle cx="238" cy="55" r="36" fill="#ff825e"/>
+      <path fill="#8783bd" d="M0 64Q54 8 142 59T350 52V130H0Z"/>
+      <path fill="#325684" d="M0 81Q60 104 154 72T350 90V130H0Z"/>
+      <path fill="#142f53" d="M0 79Q80 56 162 101T350 86V130H0Z"/>
+    </svg>
+    <p>Blue Hour · PNG · 1600 × 900</p>
+    <button id="export" type="button">Export file</button>
+  </main>
+  <aside id="toast" role="status"><div id="message"><span>Draft saved</span></div></aside>
+</body></html>`;
+}
+
+export function startDemoSiteServer(overlay?: "blocked" | "repaired"): Promise<{ url: string; close: () => Promise<void> }> {
+  const html = overlay ? overlayDemo(overlay) : DEMO_HTML;
   return new Promise((resolve, reject) => {
     const server = http.createServer((_req, res) => {
       res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
-      res.end(DEMO_HTML);
+      res.end(html);
     });
     server.once("error", reject);
     server.listen(0, "127.0.0.1", () => {

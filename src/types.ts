@@ -11,6 +11,75 @@ export interface Rect {
   h: number;
 }
 
+export interface Point {
+  x: number;
+  y: number;
+}
+
+/** Only the layout properties used to explain a hit. Keep "auto" distinct from zero. */
+export interface HitNode {
+  selector: string;
+  box: Rect;
+  css: {
+    position: string;
+    zIndex: string;
+    pointerEvents: string;
+    overflowX?: string;
+    overflowY?: string;
+    transformed?: boolean;
+    isolation?: string;
+    opacity?: number;
+  };
+}
+
+export interface HitTest {
+  probe: "click" | "text";
+  point: Point;
+  hit: string;
+  onTarget: boolean;
+  inStack?: boolean;
+  blocker?: HitNode;
+  parent?: HitNode;
+  clip?: HitNode;
+}
+
+export interface OcclusionDiagnostic {
+  id: string;
+  probe: HitTest["probe"];
+  point: Point;
+  target: Rect;
+  blocker: HitNode;
+  parent?: HitNode;
+  clip?: HitNode;
+  in_stack?: boolean;
+  constraint?: {
+    source: "blocker" | "parent" | "clip";
+    property: string;
+    value: string;
+  };
+  hint: string;
+}
+
+export interface CheckReference {
+  id: string;
+  vp: string;
+  el: string;
+  probe: HitTest["probe"];
+  status: "blocked" | "clear" | "unverified";
+}
+
+export type VisualCheck = CheckReference & { previous?: CheckReference["status"] } & (
+  | (OcclusionDiagnostic & { status: "blocked"; file: string })
+  | { status: "clear"; target: Rect; point: Point; hit: string; file: string }
+  | { status: "unverified"; reason: "viewport-missing" | "target-missing" | "ambiguous" | "no-confirmed-hit" }
+);
+
+export interface VisualManifest {
+  version: 1;
+  checks: VisualCheck[];
+  truncated?: number;
+}
+
 export interface CollectedElement {
   id: number;
   parentId: number | null;
@@ -38,6 +107,7 @@ export interface CollectedElement {
   zIndex: number;
   occludedBySelector: string | null;
   occludedById: number | null;
+  hitTest?: HitTest;
   /** Readable, non-interactive text only: the fixed or sticky layer painted over its centre point. */
   coveredBySelector?: string | null;
   coveredById?: number | null;
@@ -77,6 +147,7 @@ export interface LayoutDefect {
   box?: Rect;
   box_b?: Rect;
   winning_css?: string;
+  diagnostic?: OcclusionDiagnostic;
 }
 
 export interface ViewportAuditResult {
@@ -95,6 +166,7 @@ export interface AuditReport {
   durationMs: number;
   totalDefects: number;
   viewports: ViewportAuditResult[];
+  visual?: VisualManifest;
 }
 
 export interface BaselineElement {

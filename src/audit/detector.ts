@@ -1,11 +1,12 @@
 import type { CollectedElement, CollectedPageSnapshot, LayoutDefect, Rect } from "../types.js";
+import { diagnoseOcclusion } from "./diagnostics.js";
 
 const SUBPIXEL_TOLERANCE_PX = 4;
 const MIN_OVERLAP_AREA_PX = 24;
 const MIN_CLIP_DELTA_PX = 6;
 const MIN_OVERFLOW_PX = 4;
 
-function isVisibleCandidate(el: CollectedElement): boolean {
+export function isVisibleCandidate(el: CollectedElement): boolean {
   if (el.ariaHidden || el.inert || el.clippedOut) return false;
   if (el.visibility !== "visible") return false;
   if (el.opacity < 0.05) return false;
@@ -239,6 +240,7 @@ export function detectLayoutDefects(snapshot: CollectedPageSnapshot): LayoutDefe
       el: el.selector,
       occluded_by: el.occludedBySelector,
       box: roundRect(el.rect),
+      ...(el.hitTest && { diagnostic: diagnoseOcclusion(el, vp) }),
     });
   }
 
@@ -269,6 +271,7 @@ export function detectLayoutDefects(snapshot: CollectedPageSnapshot): LayoutDefe
       el: el.selector,
       occluded_by: el.coveredBySelector,
       box: roundRect(el.rect),
+      ...(el.hitTest && { diagnostic: diagnoseOcclusion(el, vp) }),
     });
   }
 

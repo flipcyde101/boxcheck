@@ -16,7 +16,7 @@
 
 A coding agent changes your CSS and says the page looks good. It cannot actually see the page. Screenshots cost thousands of tokens each and vision models still miss a button that is 4 pixels off screen or a cookie banner sitting on top of the checkout button.
 
-boxcheck gives the agent measurements instead of pictures. It loads the page in local headless Chrome, measures every element's box at each viewport, and returns a short JSON list of real layout defects (overlaps, horizontal overflow, clipped text, off-screen and covered elements) together with the CSS rule responsible for each one.
+boxcheck loads the page in local headless Chrome, measures DOM boxes at each viewport, and returns a short JSON list of layout defects with CSS rules to inspect. [Visual diagnostics](#visual-diagnostics) adds exact hit points and optional before and after images for covered controls and text.
 
 ---
 
@@ -49,6 +49,48 @@ With `--json` the same run printed 1,353 bytes covering all seven defects in fiv
 - Single elements that hit the same defect in the same viewport because of the same `winning_css` rule become one entry with a `count`. `el` and the measurement are those of the worst element. The three clipped buttons above are one entry with `"count": 3`.
 
 Line numbers in `winning_css` are file lines. For a rule in an inline `<style>` block that is the line in the HTML document as served; for a linked stylesheet it is the line in that CSS file. A `<style>` block inserted by script has no file position, so it reads `style block line N`.
+
+## Visual diagnostics
+
+To find out what received a control's center hit, run `boxcheck audit http://localhost:3000 --vp mobile --diagnostics --json`. Omit `--json` for a terminal explanation. This mode sends no clicks and saves no images. Use only pages you have permission to inspect.
+
+### Reproduce a blocked button and its repair offline
+
+From a checkout with the existing development dependencies, use Node 24+, a local Chromium browser and permission to run a temporary headless profile, bind loopback and write to two fresh directories. The demo serves only the built-in fixture and closes its server after each run.
+
+```bash
+npm run build
+node dist/cli.js --demo --overlay blocked --vp 390x480 --images .boxcheck/before --json
+node dist/cli.js --demo --overlay repaired --vp 390x480 --compare .boxcheck/before --images .boxcheck/after --json --fail-on-defects
+```
+
+The first run finds one `OCCLUDED` control. At **(195, 322.75)** the browser hits `div#message` inside `aside#toast`. The parent's computed `position: fixed` and `z-index: 40` are clues to check its placement. The repaired fixture moves the notice below the control. The second run finds zero defects and hits `button#export` at **(195, 336.75)**.
+
+Open `56ea41e4ddb8a499.png` in each directory. The solid outline follows the target, the dashed outline marks the hit element, and the dotted outline marks the relevant ancestor. A reticle marks the measured point. The caption labels the outcome in words. Each image keeps the viewport at its original size above the caption. Add `--out report.html` outside the image directories for the full collision report with the same markers.
+
+### Use the result in an agent
+
+Read `defects[].diagnostic` for each reported occlusion. This excerpt shows the key fields from the first run.
+
+```json
+{
+  "id": "56ea41e4ddb8a499",
+  "probe": "click",
+  "point": { "x": 195, "y": 322.75 },
+  "blocker": { "selector": "div#message" },
+  "parent": { "selector": "aside#toast" },
+  "in_stack": true,
+  "constraint": { "source": "parent", "property": "position", "value": "fixed" }
+}
+```
+
+- `point` uses viewport CSS pixels from the top left, before rounding. The full diagnostic includes the target rectangle, the actual `elementFromPoint` hit, computed CSS, and a tentative `hint`. A `text` probe distinguishes covered text from a control. For text, `occluded_by` can name the painted layer while `blocker` names its hit child.
+- `parent` favors a positioned or stacking ancestor on the blocker's branch. If the target is absent from `elementsFromPoint` and its center falls outside an overflow boundary, inspect `clip` on the target's branch first. Computed values alone cannot prove which declaration caused a failure. A changing layout can move between sampling and screenshot capture.
+- `--images` implies diagnostics. To compare your own fixes, replace each `--demo --overlay …` with `audit http://localhost:3000`. Choose the prior directory for the same logical page. The v1 `manifest.json` matches by viewport, generated selector and probe, independent of URL, blocker, order or position. Use stable unique IDs where possible. A reused selector can refer to different content after a redesign.
+- A fresh hit on the target or its descendant yields `clear` at its **current** center. A repeat failure remains `blocked`, even with another blocker. A missing viewport, changed selector, ambiguous match or inconclusive hit yields `unverified` and no stale PNG. Check `previous`, `status`, `file` or `reason` in `checks[]`. A clear center only confirms hit testing. It does not exercise event handlers.
+- The CLI limits image checks to `--max-defects` (default 12, maximum 100). `visual.omitted` counts summaries left out of compact output. Read the manifest for the full saved set. If the manifest has `truncated`, recapture with fewer viewports or a higher limit before comparing. `--fail-on-defects` exits 1 for defects or incomplete comparisons. For a missing browser use `--chrome-path`. For a failed capture or occupied directory retry in a fresh location. Boxcheck preserves existing image files and writes the manifest last.
+
+**Privacy.** Only `--images` and `--out` request screenshots. Screenshots contain visible page content. Selectors and CSS can also contain sensitive values. Keep artifacts private. Diagnostic reports omit URL queries and fragments, and the image manifest excludes page text, URLs and raw screenshots. Ordinary page loading can still request resources from the site's servers.
 
 ## Install
 
@@ -85,6 +127,8 @@ npx boxcheck diff http://localhost:3000 --fail-on-defects
 
 `boxcheck mcp` exposes three lean tools (`boxcheck_audit`, `boxcheck_snap`, `boxcheck_diff`) returning compact deterministic JSON instead of giant accessibility tree dumps.
 
+Pass `{"url":"http://localhost:3000","viewports":"390x480","diagnostics":true}` to `boxcheck_audit` for hit evidence. The audit tool never saves images or reads comparison directories. It keeps the 1,750-character response budget and 50-entry ceiling. Inspect `shortened` on an oversized entry and `truncated` for omitted defects. Measured points remain separate even when they share a CSS rule.
+
 ### Antigravity / Cursor / Claude Code / Codex / OpenCode
 
 ```json
@@ -110,7 +154,7 @@ npx boxcheck diff http://localhost:3000 --fail-on-defects
 | `OFF_SCREEN` | Visible interactive element pushed `>50%` outside horizontal viewport | Ignores elements inside horizontal scroll containers, clipped/hidden/zero-opacity nodes |
 | `OCCLUDED` | A control whose centre `elementFromPoint(cx, cy)` hits an unrelated blocker, or readable text whose centre is painted over by an unrelated `fixed`/`sticky` layer | Ignores self, descendants, ancestors, and elements clipped out by scroll ancestors. For text it also ignores see-through and click-through layers, dialogs, menus, listboxes and tooltips, and text that can be scrolled clear of the layer; a covered container is not reported again when its covered child already is |
 
-Each defect is enriched via CDP `CSS.getMatchedStylesForNode` with the exact deduplicated `winning_css` rule so your coding agent fixes the root CSS line directly.
+For up to 12 defects per viewport, Boxcheck uses CDP `CSS.getMatchedStylesForNode` to suggest a matching layout rule in `winning_css`. Compare that rule with measured geometry and computed CSS before choosing a fix.
 
 ---
 

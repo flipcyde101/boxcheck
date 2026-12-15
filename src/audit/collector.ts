@@ -1,4 +1,6 @@
-export const DOM_COLLECTOR_SCRIPT = `(() => {
+export function domCollectorScript(diagnostics = false): string {
+  return `(() => {
+  const diagnostics = ${diagnostics ? "true" : "false"};
   const SKIP_TAGS = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "META", "LINK", "HEAD", "TITLE", "BR", "HR"]);
   const INTERACTIVE_TAGS = new Set(["A", "BUTTON", "INPUT", "SELECT", "TEXTAREA", "SUMMARY"]);
   const REPLACED_TAGS = new Set(["IMG", "VIDEO", "CANVAS", "IFRAME", "PICTURE", "OBJECT", "EMBED"]);
@@ -106,6 +108,58 @@ export const DOM_COLLECTOR_SCRIPT = `(() => {
     return out.trim();
   }
 
+  function hitNode(node) {
+    const style = window.getComputedStyle(node);
+    const r = node.getBoundingClientRect();
+    const css = { position: style.position, zIndex: style.zIndex, pointerEvents: style.pointerEvents };
+    if (style.overflowX !== "visible") css.overflowX = style.overflowX;
+    if (style.overflowY !== "visible") css.overflowY = style.overflowY;
+    if (style.transform !== "none") css.transformed = true;
+    if (style.isolation === "isolate") css.isolation = style.isolation;
+    if (Number(style.opacity) < 1) css.opacity = Number(style.opacity);
+    return { selector: buildSelector(node), box: { x: r.left, y: r.top, w: r.width, h: r.height }, css };
+  }
+
+  // A nested span can receive the hit while its containing banner controls placement.
+  // Prefer a layer on the blocker's branch over a common ancestor or a static wrapper.
+  function layerParent(hit, target) {
+    let fallback = null;
+    for (let p = hit.parentElement; p && !p.contains(target); p = p.parentElement) {
+      const style = window.getComputedStyle(p);
+      if (["fixed", "sticky", "absolute"].includes(style.position) ||
+          style.zIndex !== "auto" || style.transform !== "none" ||
+          style.isolation === "isolate" || Number(style.opacity) < 1) return p;
+      if (!fallback && (style.position !== "static" || style.overflowX !== "visible" || style.overflowY !== "visible")) {
+        fallback = p;
+      }
+    }
+    return fallback || hit.parentElement;
+  }
+
+  function inspectPoint(el, hit, x, y, probe) {
+    if (!hit) return;
+    const onTarget = hit === el || el.contains(hit);
+    const test = { probe, point: { x, y }, hit: buildSelector(hit), onTarget };
+    if (onTarget || hit.contains(el)) return test;
+
+    test.blocker = hitNode(hit);
+    const parent = layerParent(hit, el);
+    if (parent) test.parent = hitNode(parent);
+    test.inStack = document.elementsFromPoint(x, y).includes(el);
+    if (!test.inStack) {
+      for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+        const style = window.getComputedStyle(p);
+        const r = p.getBoundingClientRect();
+        if ((style.overflowX !== "visible" && (x < r.left || x >= r.right)) ||
+            (style.overflowY !== "visible" && (y < r.top || y >= r.bottom))) {
+          test.clip = hitNode(p);
+          break;
+        }
+      }
+    }
+    return test;
+  }
+
   const allNodes = Array.from(document.querySelectorAll("body *")).slice(0, 1400);
   const idMap = new Map();
   let nextId = 1;
@@ -199,13 +253,15 @@ export const DOM_COLLECTOR_SCRIPT = `(() => {
 
     let occludedBySelector = null;
     let occludedById = null;
+    let hitTest;
     if (interactive && !clippedOut && !effectiveAriaHidden && !effectiveInert && effectiveOpacity >= 0.05 && r.width >= 8 && r.height >= 8) {
       const cx = r.left + r.width / 2;
       const cy = r.top + r.height / 2;
       if (cx >= 1 && cx <= vw - 1 && cy >= 1 && cy <= vh - 1) {
         const hit = document.elementFromPoint(cx, cy);
+        if (diagnostics) hitTest = inspectPoint(el, hit, cx, cy, "click");
         if (hit && hit !== el && !el.contains(hit) && !hit.contains(el)) {
-          occludedBySelector = buildSelector(hit);
+          occludedBySelector = hitTest ? hitTest.hit : buildSelector(hit);
           occludedById = idMap.get(hit) ?? null;
         }
       }
@@ -220,6 +276,7 @@ export const DOM_COLLECTOR_SCRIPT = `(() => {
       const cy = r.top + r.height / 2;
       if (cx >= 1 && cx <= vw - 1 && cy >= 1 && cy <= vh - 1) {
         const hit = document.elementFromPoint(cx, cy);
+        if (diagnostics) hitTest = inspectPoint(el, hit, cx, cy, "text");
         if (hit && hit !== el && !el.contains(hit) && !hit.contains(el)) {
           let layer = null;
           let painted = false;
@@ -274,6 +331,7 @@ export const DOM_COLLECTOR_SCRIPT = `(() => {
       zIndex: Number.isFinite(zParsed) ? zParsed : 0,
       occludedBySelector,
       occludedById,
+      hitTest,
       coveredBySelector,
       coveredById,
       coveredCanScrollClear,
@@ -291,3 +349,6 @@ export const DOM_COLLECTOR_SCRIPT = `(() => {
     elements,
   };
 })()`;
+}
+
+export const DOM_COLLECTOR_SCRIPT = domCollectorScript();

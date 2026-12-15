@@ -39,6 +39,7 @@ const TOOL_DEFINITIONS = [
           description: "Comma-separated WxH list or presets (default: 390x844,1440x900)",
         },
         maxDefects: { type: "number", description: "Max defect entries to include in JSON output (default: 12)" },
+        diagnostics: { type: "boolean", description: "Include measured OCCLUDED points, hit elements, parent CSS and likely causes. No screenshots or files." },
       },
       required: ["url"],
     },
@@ -143,12 +144,13 @@ export function startMcpStdioServer(opts: McpServerOptions): () => void {
             cdpUrl: opts.cdpUrl,
             chromePath: opts.chromePath,
             captureScreenshots: false,
+            diagnostics: args.diagnostics === true,
           });
           send({
             jsonrpc: "2.0",
             id: req.id,
             result: {
-              content: [{ type: "text", text: formatCompactAuditJson(report, maxDefects) }],
+              content: [{ type: "text", text: formatCompactAuditJson(report, maxDefects, undefined, true) }],
             },
           });
           return;

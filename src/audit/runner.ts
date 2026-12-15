@@ -1,9 +1,11 @@
 import { CdpClient } from "../cdp/client.js";
 import { launchHeadlessBrowser } from "../cdp/browser.js";
 import { validateHttpUrl } from "../viewports.js";
-import { DOM_COLLECTOR_SCRIPT } from "./collector.js";
+import { domCollectorScript } from "./collector.js";
 import { detectLayoutDefects } from "./detector.js";
 import { enrichDefectsWithCascade } from "./cascade.js";
+import { buildManifest, matchChecks, prepareImages, writeImages, type ImageOptions } from "../report/comparison.js";
+import { renderAnnotatedPng } from "../report/annotations.js";
 import type {
   AuditReport,
   BaselineSnapshot,
@@ -11,6 +13,7 @@ import type {
   CollectedPageSnapshot,
   ViewportAuditResult,
   ViewportSpec,
+  VisualCheck,
 } from "../types.js";
 
 export interface RunAuditOptions {
@@ -19,6 +22,8 @@ export interface RunAuditOptions {
   cdpUrl?: string;
   chromePath?: string;
   captureScreenshots?: boolean;
+  diagnostics?: boolean;
+  images?: ImageOptions;
   settleMs?: number;
   timeoutMs?: number;
 }
@@ -30,7 +35,8 @@ async function evaluateSnapshot(
   url: string,
   isFirstViewport: boolean,
   settleMs: number,
-  timeoutMs: number
+  timeoutMs: number,
+  diagnostics = false
 ): Promise<CollectedPageSnapshot> {
   await cdp.send(
     "Emulation.setDeviceMetricsOverride",
@@ -61,7 +67,7 @@ async function evaluateSnapshot(
   const evalRes = await cdp.send(
     "Runtime.evaluate",
     {
-      expression: DOM_COLLECTOR_SCRIPT,
+      expression: domCollectorScript(diagnostics),
       returnByValue: true,
       awaitPromise: false,
     },
@@ -83,24 +89,9 @@ async function evaluateSnapshot(
   };
 }
 
-async function withCdpPage<T>(
-  opts: RunAuditOptions,
-  fn: (cdp: CdpClient, sessionId: string, validUrl: string, settleMs: number, timeoutMs: number) => Promise<T>
-): Promise<T> {
-  const validUrl = validateHttpUrl(opts.url);
-  const settleMs = opts.settleMs ?? 150;
-  const timeoutMs = opts.timeoutMs ?? 15_000;
-
-  const browser = await launchHeadlessBrowser({
-    cdpUrl: opts.cdpUrl,
-    chromePath: opts.chromePath,
-    timeoutMs,
-  });
-
-  let cdp: CdpClient | null = null;
+async function withTarget<T>(cdp: CdpClient, fn: (sessionId: string) => Promise<T>): Promise<T> {
   let targetId: string | null = null;
   try {
-    cdp = await CdpClient.connect(browser.wsUrl, timeoutMs);
     const created = await cdp.send("Target.createTarget", { url: "about:blank" });
     targetId = typeof created.targetId === "string" ? created.targetId : null;
     if (!targetId) throw new Error("CDP Target.createTarget failed");
@@ -112,11 +103,28 @@ async function withCdpPage<T>(
     await cdp.send("Page.enable", {}, sessionId);
     await cdp.send("Runtime.enable", {}, sessionId);
 
-    return await fn(cdp, sessionId, validUrl, settleMs, timeoutMs);
+    return await fn(sessionId);
   } finally {
-    if (cdp && targetId) {
+    if (targetId) {
       await cdp.send("Target.closeTarget", { targetId }).catch(() => {});
     }
+  }
+}
+
+async function withCdpPage<T>(
+  opts: RunAuditOptions,
+  fn: (cdp: CdpClient, sessionId: string, validUrl: string, settleMs: number, timeoutMs: number) => Promise<T>
+): Promise<T> {
+  const validUrl = validateHttpUrl(opts.url);
+  const settleMs = opts.settleMs ?? 150;
+  const timeoutMs = opts.timeoutMs ?? 15_000;
+  const browser = await launchHeadlessBrowser({ cdpUrl: opts.cdpUrl, chromePath: opts.chromePath, timeoutMs });
+  let cdp: CdpClient | undefined;
+  try {
+    const client = await CdpClient.connect(browser.wsUrl, timeoutMs);
+    cdp = client;
+    return await withTarget(client, (sessionId) => fn(client, sessionId, validUrl, settleMs, timeoutMs));
+  } finally {
     if (cdp && browser.ownedProcess) {
       await cdp.send("Browser.close").catch(() => {});
     }
@@ -127,22 +135,29 @@ async function withCdpPage<T>(
 
 export async function runAudit(opts: RunAuditOptions): Promise<AuditReport> {
   const startedAt = Date.now();
+  const images = opts.images;
+  if (images) validateHttpUrl(opts.url);
+  const prior = images ? prepareImages(images, opts.viewports.map((v) => v.label)) : [];
+  const checks: VisualCheck[] = [];
   return withCdpPage(opts, async (cdp, sessionId, validUrl, settleMs, timeoutMs) => {
     const viewportResults: ViewportAuditResult[] = [];
     for (let i = 0; i < opts.viewports.length; i++) {
       const vp = opts.viewports[i];
       const vpStart = Date.now();
-      const snapshot = await evaluateSnapshot(cdp, sessionId, vp, validUrl, i === 0, settleMs, timeoutMs);
+      const snapshot = await evaluateSnapshot(cdp, sessionId, vp, validUrl, i === 0, settleMs, timeoutMs,
+        Boolean(opts.diagnostics || images));
       const defects = detectLayoutDefects(snapshot);
-      await enrichDefectsWithCascade(cdp, sessionId, defects);
-
+      const observed = images ? matchChecks(snapshot, defects, prior) : [];
+      checks.push(...observed);
+      // Capture close to the geometry read, before the slower per-rule CSS queries.
       let screenshotBase64: string | undefined;
-      if (opts.captureScreenshots) {
+      if (opts.captureScreenshots || observed.some((c) => c.status !== "unverified")) {
         const shot = await cdp.send("Page.captureScreenshot", { format: "png" }, sessionId, timeoutMs);
         if (typeof shot.data === "string") {
           screenshotBase64 = shot.data;
         }
       }
+      await enrichDefectsWithCascade(cdp, sessionId, defects);
 
       viewportResults.push({
         vp: vp.label,
@@ -155,13 +170,24 @@ export async function runAudit(opts: RunAuditOptions): Promise<AuditReport> {
       });
     }
 
+    const visual = images ? buildManifest(checks, prior, images.limit) : undefined;
+    if (images && visual) {
+      await withTarget(cdp, (blank) => writeImages(images.directory, visual, (check) => {
+        const vp = viewportResults.find((v) => v.vp === check.vp)!;
+        return renderAnnotatedPng(cdp, blank, vp, check);
+      }));
+      if (!opts.captureScreenshots) {
+        for (const vp of viewportResults) delete vp.screenshotBase64;
+      }
+    }
     const totalDefects = viewportResults.reduce((acc, v) => acc + v.defects.length, 0);
     return {
-      url: validUrl,
+      url: opts.diagnostics || images ? validUrl.split(/[?#]/, 1)[0] : validUrl,
       timestamp: new Date().toISOString(),
       durationMs: Date.now() - startedAt,
       totalDefects,
       viewports: viewportResults,
+      ...(visual && { visual }),
     };
   });
 }
