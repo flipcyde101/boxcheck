@@ -11,7 +11,40 @@ import { describeWithBrowser } from "./helpers/browser.js";
 
 const viewports = [{ width: 390, height: 480, label: "390x480" }];
 
+async function auditFixture(html: string) {
+  const server = createServer((_req, res) => res.writeHead(200, { "content-type": "text/html" }).end(html));
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const address = server.address();
+    if (!address || typeof address === "string") throw new Error("Missing fixture port.");
+    return await runAudit({ url: `http://127.0.0.1:${address.port}/`, viewports, diagnostics: true });
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+}
+
 describeWithBrowser("visual diagnostics against real local Chromium geometry", () => {
+  it("keeps the exact sibling hit without blaming a shared fixed parent", async () => {
+    const report = await auditFixture(`<!doctype html><style>
+      #sheet { position:fixed; left:20px; top:100.25px; display:grid; width:150px; height:41px }
+      #sheet > * { grid-area:1 / 1 }
+      #mask { background:rgba(0,0,0,.2) }
+    </style><body>
+      <section id="sheet"><button id="go">Continue</button><div id="mask"></div></section>
+    </body>`);
+    const [defect] = report.viewports[0].defects;
+    expect(defect).toMatchObject({
+      kind: "OCCLUDED", el: "button#go", occluded_by: "div#mask",
+      diagnostic: {
+        probe: "click", point: { x: 95, y: 120.75 }, in_stack: true,
+        blocker: { selector: "div#mask", box: { x: 20, y: 100.25, w: 150, h: 41 }, css: { position: "static" } },
+      },
+    });
+    expect(defect.diagnostic?.parent).toBeUndefined();
+    expect(defect.diagnostic?.constraint).toBeUndefined();
+    expect(defect.diagnostic?.hint).toMatch(/uncertain/);
+  }, 60_000);
+
   it("captures a nested hit and matches it to a fresh, shifted, reachable center across runs", async () => {
     const root = mkdtempSync(join(tmpdir(), "boxcheck-visual-"));
     const before = join(root, "before");
@@ -83,26 +116,18 @@ describeWithBrowser("visual diagnostics against real local Chromium geometry", (
       <p id="article">Text under a bar</p><aside id="layer"><div><div id="inner"></div></div></aside>
       <button id="free">Reachable</button><div id="glass"></div>
     </body>`;
-    const server = createServer((_req, res) => res.writeHead(200, { "content-type": "text/html" }).end(html));
-    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-    try {
-      const address = server.address();
-      if (!address || typeof address === "string") throw new Error("Missing fixture port.");
-      const report = await runAudit({ url: `http://127.0.0.1:${address.port}/`, viewports, diagnostics: true });
-      const { defects, screenshotBase64 } = report.viewports[0];
-      expect(screenshotBase64).toBeUndefined();
-      expect(defects.filter((d) => d.kind === "OCCLUDED")).toMatchObject([
-        { el: "button#part", diagnostic: {
-          point: { x: 80, y: 42 }, probe: "click", blocker: { selector: "div#under" }, in_stack: false,
-          clip: { selector: "div#clip" }, constraint: { source: "clip", property: "overflow-x", value: "hidden" },
-        } },
-        { el: "p#article", occluded_by: "aside#layer", diagnostic: {
-          probe: "text", point: { x: 110, y: 124 }, blocker: { selector: "div#inner" }, parent: { selector: "aside#layer" },
-        } },
-      ]);
-      expect(defects.some((d) => d.el === "button#free")).toBe(false);
-    } finally {
-      await new Promise<void>((resolve) => server.close(() => resolve()));
-    }
+    const report = await auditFixture(html);
+    const { defects, screenshotBase64 } = report.viewports[0];
+    expect(screenshotBase64).toBeUndefined();
+    expect(defects.filter((d) => d.kind === "OCCLUDED")).toMatchObject([
+      { el: "button#part", diagnostic: {
+        point: { x: 80, y: 42 }, probe: "click", blocker: { selector: "div#under" }, in_stack: false,
+        clip: { selector: "div#clip" }, constraint: { source: "clip", property: "overflow-x", value: "hidden" },
+      } },
+      { el: "p#article", occluded_by: "aside#layer", diagnostic: {
+        probe: "text", point: { x: 110, y: 124 }, blocker: { selector: "div#inner" }, parent: { selector: "aside#layer" },
+      } },
+    ]);
+    expect(defects.some((d) => d.el === "button#free")).toBe(false);
   }, 60_000);
 });

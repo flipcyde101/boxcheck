@@ -121,10 +121,12 @@ export function domCollectorScript(diagnostics = false): string {
   }
 
   // A nested span can receive the hit while its containing banner controls placement.
-  // Prefer a layer on the blocker's branch over a common ancestor or a static wrapper.
+  // Even a static fallback must be on the blocker's branch, below the first shared ancestor.
   function layerParent(hit, target) {
+    let nearest = null;
     let fallback = null;
     for (let p = hit.parentElement; p && !p.contains(target); p = p.parentElement) {
+      nearest ??= p;
       const style = window.getComputedStyle(p);
       if (["fixed", "sticky", "absolute"].includes(style.position) ||
           style.zIndex !== "auto" || style.transform !== "none" ||
@@ -133,7 +135,7 @@ export function domCollectorScript(diagnostics = false): string {
         fallback = p;
       }
     }
-    return fallback || hit.parentElement;
+    return fallback || nearest;
   }
 
   function inspectPoint(el, hit, x, y, probe) {
