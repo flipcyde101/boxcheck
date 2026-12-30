@@ -1,6 +1,34 @@
-# boxcheck
+![boxcheck by CydeWork Labs. Find the layout break.](docs/cover.webp)
 
-**100% local DOM geometry, CSS cascade, and layout-collision oracle (CLI + MCP) so coding agents stop shipping broken mobile UIs. Speaks raw CDP over Node 24 WebSocket with zero runtime dependencies.**
+**The checkout button is on the page. Can someone tap it?** At 390 pixels wide, a cookie notice covers checkout and the third price runs off screen. Both screenshots use the same [sample page](src/demo/server.ts) at 390 × 844.
+
+| Before | After a CSS change |
+| --- | --- |
+| ![Three plans squeezed into one row, with the last plan clipped and the cookie notice over checkout](docs/pricing-before.png) | ![Plans stacked vertically with visible prices, action labels and checkout](docs/pricing-after.png) |
+
+boxcheck measures clipping, overflow and overlap in local Chrome and reports the affected elements and CSS rules. Here the fix stacks the plans and puts the notice back in normal document flow. The built-in demo keeps the broken layout so you can reproduce the findings.
+
+<details>
+<summary>Reproduce the second screenshot</summary>
+
+Append this CSS to the demo page's style block in a local copy, or inject it in DevTools at the same viewport size. The change is manual.
+
+```css
+@media (max-width: 480px) {
+  .nav-cta { position: static; width: auto; }
+  .hero-section { padding-top: 24px; }
+  .hero-title { margin-top: 0; height: auto; }
+  .hero-sub { height: auto; }
+  .pricing-grid { width: auto; grid-template-columns: 1fr; }
+  .plan-card { display: grid; grid-template-columns: 95px 1fr; gap: 4px; padding: 14px; align-items: center; }
+  .plan-card h3, .price { margin: 0; }
+  .upgrade-btn { grid-column: 2; grid-row: 1 / 3; width: auto; white-space: normal; overflow: visible; }
+  .checkout-bar { margin-top: 0; }
+  .cookie-banner { position: static; height: auto; }
+}
+```
+
+</details>
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 [![Node >=24](https://img.shields.io/badge/node-%3E%3D24.0.0-brightgreen.svg)](https://nodejs.org)
@@ -11,14 +39,6 @@
 [Watch the full walkthrough on YouTube](https://youtu.be/Vs3uRK4E6Nw) to see why the same pricing page passes at 1440 pixels and flags seven issues at 390 pixels. For a quick preview, [watch the 15-second demo (MP4)](https://github.com/flipcyde101/boxcheck/releases/download/v0.1.0/boxcheck-demo.mp4).
 
 ![boxcheck visual collision report and mobile defect breakdown](./docs/hero-collision-report.png)
-
-## The problem
-
-A coding agent changes your CSS and says the page looks good. It cannot actually see the page. Screenshots cost thousands of tokens each and vision models still miss a button that is 4 pixels off screen or a cookie banner sitting on top of the checkout button.
-
-boxcheck gives the agent measurements instead of pictures. It loads the page in local headless Chrome, measures every element's box at each viewport, and returns a short JSON list of real layout defects (overlaps, horizontal overflow, clipped text, off-screen and covered elements) together with the CSS rule responsible for each one.
-
----
 
 ## 30-second quick start: catch mobile layout bugs locally
 
